@@ -214,12 +214,14 @@ service cloud.firestore {
     }
 
     function isValidStudentRecord(data) {
-      let keys = ['id', 'enrollmentNo', 'fullName', 'email', 'phone', 'guardianName', 'guardianPhone', 'courseId', 'courseName', 'batchId', 'batchName', 'status', 'totalFeePaise', 'paidFeePaise', 'attendancePercent', 'photoUri', 'attachmentName', 'ownerUid', 'createdAt'];
+      let keys = ['id', 'enrollmentNo', 'registrationNumber', 'fullName', 'fullNameLower', 'email', 'phone', 'guardianName', 'guardianPhone', 'courseId', 'courseName', 'batchId', 'batchName', 'status', 'totalFeePaise', 'paidFeePaise', 'attendancePercent', 'photoUri', 'attachmentName', 'enrollmentDateIso', 'completionDateIso', 'semesterOrSession', 'digitalIdStatus', 'idCardValidityDateIso', 'ownerUid', 'createdAt'];
       return data.keys().hasAll(['id', 'enrollmentNo', 'fullName', 'email', 'phone', 'guardianName', 'guardianPhone', 'courseId', 'courseName', 'batchId', 'batchName', 'status', 'totalFeePaise', 'paidFeePaise', 'attendancePercent', 'ownerUid', 'createdAt']) &&
         data.keys().hasOnly(keys) &&
         isValidString(data.id, 1, 80) &&
         isValidString(data.enrollmentNo, 2, 40) &&
+        (!('registrationNumber' in data) || data.registrationNumber == '' || (data.registrationNumber is string && data.registrationNumber.matches('^[0-9]{12}$'))) &&
         isValidString(data.fullName, 2, 100) &&
+        isValidOptionalString(data, 'fullNameLower', 120) &&
         isValidString(data.email, 0, 150) &&
         isValidString(data.phone, 0, 30) &&
         isValidString(data.guardianName, 0, 100) &&
@@ -234,6 +236,11 @@ service cloud.firestore {
         data.attendancePercent is int && data.attendancePercent >= 0 && data.attendancePercent <= 100 &&
         isValidOptionalString(data, 'photoUri', 100000) &&
         isValidOptionalString(data, 'attachmentName', 500) &&
+        isValidOptionalString(data, 'enrollmentDateIso', 30) &&
+        isValidOptionalString(data, 'completionDateIso', 30) &&
+        isValidOptionalString(data, 'semesterOrSession', 60) &&
+        (!('digitalIdStatus' in data) || data.digitalIdStatus in ['ACTIVE', 'INACTIVE', 'SUSPENDED', 'EXPIRED']) &&
+        isValidOptionalString(data, 'idCardValidityDateIso', 30) &&
         isValidString(data.ownerUid, 1, 128) &&
         isValidTimestamp(data.createdAt);
     }
@@ -344,15 +351,23 @@ service cloud.firestore {
     }
 
     function isValidCertificateRecord(data) {
-      let allowedKeys = ['id', 'serialNo', 'certificateNo', 'certType', 'studentId', 'studentName', 'courseName', 'grade', 'issueDateIso', 'verificationHash', 'revoked', 'ownerUid', 'createdAt'];
+      let allowedKeys = ['id', 'serialNo', 'certificateNo', 'certType', 'registrationNumber', 'certificateTitle', 'studentId', 'studentName', 'photoUri', 'courseName', 'grade', 'marksObtained', 'totalMarks', 'percentage', 'issueDateIso', 'validityDateIso', 'certificateStatus', 'verificationHash', 'revoked', 'ownerUid', 'createdAt'];
       return data.keys().hasAll(['id', 'studentId', 'studentName', 'courseName', 'grade', 'issueDateIso', 'verificationHash', 'revoked', 'createdAt']) &&
         data.keys().hasOnly(allowedKeys) &&
         isValidString(data.id, 1, 80) &&
+        (!('registrationNumber' in data) || data.registrationNumber == '' || (data.registrationNumber is string && data.registrationNumber.matches('^[0-9]{12}$'))) &&
+        isValidOptionalString(data, 'certificateTitle', 160) &&
         isValidString(data.studentId, 1, 80) &&
         isValidString(data.studentName, 2, 100) &&
+        isValidOptionalString(data, 'photoUri', 100000) &&
         isValidString(data.courseName, 2, 120) &&
         isValidString(data.grade, 1, 15) &&
+        (!('marksObtained' in data) || (data.marksObtained is int && data.marksObtained >= 0 && data.marksObtained <= 10000)) &&
+        (!('totalMarks' in data) || (data.totalMarks is int && data.totalMarks >= 1 && data.totalMarks <= 10000)) &&
+        (!('percentage' in data) || ((data.percentage is int || data.percentage is float) && data.percentage >= 0 && data.percentage <= 100)) &&
         isValidString(data.issueDateIso, 4, 25) &&
+        isValidOptionalString(data, 'validityDateIso', 30) &&
+        (!('certificateStatus' in data) || data.certificateStatus in ['VERIFIED', 'EXPIRED', 'REVOKED']) &&
         isValidString(data.verificationHash, 6, 128) &&
         data.revoked is bool &&
         isValidTimestamp(data.createdAt);
@@ -573,8 +588,11 @@ service cloud.firestore {
       ));
       allow create: if isStaffOrAdmin() && isValidStudentRecord(request.resource.data);
       allow update: if isStaffOrAdmin() && isValidStudentRecord(request.resource.data) && (
+        resource.data.get('registrationNumber', '') == '' ||
+        request.resource.data.get('registrationNumber', '') == resource.data.registrationNumber
+      ) && (
         isAdmin() ||
-        (isTeacher() && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['totalFeePaise', 'paidFeePaise', 'ownerUid']))
+        (isTeacher() && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['totalFeePaise', 'paidFeePaise', 'ownerUid', 'registrationNumber']))
       );
       allow delete: if isAdmin();
     }
@@ -1089,6 +1107,106 @@ service cloud.firestore {
       allow read: if isAdmin();
       allow write: if false;
     }
+
+    // ===============================================================
+    // [REGISTRATION & LIVE PUBLIC VERIFICATION — 100K+ SCALE, ZERO PII]
+    // 1. /registrationNumbers/{regNo}: Permanent, non-reusable 12-digit reservation index.
+    // 2. /publicStudentVerifications/{regNo}: Public-safe Digital ID projection (ZERO phone/email/password).
+    // 3. /publicCertificateVerifications/{certId}: Public-safe Certificate verification projection.
+    // ===============================================================
+    function isValidPublicStudentVerification(data) {
+      let allowedKeys = [
+        'registrationNumber', 'studentId', 'fullName', 'fullNameLower', 'photoUri',
+        'courseName', 'semesterOrSession', 'enrollmentDateIso', 'completionDateIso',
+        'idCardValidityDateIso', 'studentStatus', 'digitalIdStatus',
+        'instituteName', 'instituteBranch', 'updatedAt'
+      ];
+      return data.keys().hasAll(['registrationNumber', 'studentId', 'fullName', 'courseName', 'studentStatus', 'digitalIdStatus', 'updatedAt']) &&
+        data.keys().hasOnly(allowedKeys) &&
+        data.registrationNumber is string && data.registrationNumber.matches('^[0-9]{12}$') &&
+        isValidString(data.studentId, 1, 80) &&
+        isValidString(data.fullName, 2, 100) &&
+        isValidOptionalString(data, 'fullNameLower', 120) &&
+        isValidOptionalString(data, 'photoUri', 100000) &&
+        isValidString(data.courseName, 1, 120) &&
+        isValidOptionalString(data, 'semesterOrSession', 60) &&
+        isValidOptionalString(data, 'enrollmentDateIso', 30) &&
+        isValidOptionalString(data, 'completionDateIso', 30) &&
+        isValidOptionalString(data, 'idCardValidityDateIso', 30) &&
+        data.studentStatus in ['ACTIVE', 'ON_LEAVE', 'ALUMNI', 'DROPPED', 'INACTIVE', 'GRADUATED', 'SUSPENDED', 'SUSPENDED_SECURITY'] &&
+        data.digitalIdStatus in ['ACTIVE', 'INACTIVE', 'SUSPENDED', 'EXPIRED'] &&
+        isValidOptionalString(data, 'instituteName', 120) &&
+        isValidOptionalString(data, 'instituteBranch', 140) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidPublicCertificateVerification(data) {
+      let allowedKeys = [
+        'certificateId', 'serialNo', 'registrationNumber', 'studentId', 'studentName',
+        'studentNameLower', 'photoUri', 'courseName', 'certificateTitle', 'issueDateIso',
+        'validityDateIso', 'marksObtained', 'totalMarks', 'percentage', 'grade',
+        'certificateStatus', 'revoked', 'verificationHash', 'instituteName',
+        'instituteBranch', 'authorizedSignatory', 'updatedAt'
+      ];
+      return data.keys().hasAll(['certificateId', 'serialNo', 'studentId', 'studentName', 'courseName', 'issueDateIso', 'grade', 'certificateStatus', 'revoked', 'verificationHash', 'updatedAt']) &&
+        data.keys().hasOnly(allowedKeys) &&
+        isValidString(data.certificateId, 1, 80) &&
+        isValidString(data.serialNo, 2, 80) &&
+        (!('registrationNumber' in data) || data.registrationNumber == '' || (data.registrationNumber is string && data.registrationNumber.matches('^[0-9]{12}$'))) &&
+        isValidString(data.studentId, 1, 80) &&
+        isValidString(data.studentName, 2, 100) &&
+        isValidOptionalString(data, 'studentNameLower', 120) &&
+        isValidOptionalString(data, 'photoUri', 100000) &&
+        isValidString(data.courseName, 1, 120) &&
+        isValidOptionalString(data, 'certificateTitle', 160) &&
+        isValidString(data.issueDateIso, 4, 30) &&
+        isValidOptionalString(data, 'validityDateIso', 30) &&
+        (!('marksObtained' in data) || (data.marksObtained is int && data.marksObtained >= 0 && data.marksObtained <= 10000)) &&
+        (!('totalMarks' in data) || (data.totalMarks is int && data.totalMarks >= 1 && data.totalMarks <= 10000)) &&
+        (!('percentage' in data) || ((data.percentage is int || data.percentage is float) && data.percentage >= 0 && data.percentage <= 100)) &&
+        isValidString(data.grade, 1, 15) &&
+        data.certificateStatus in ['VERIFIED', 'EXPIRED', 'REVOKED'] &&
+        data.revoked is bool &&
+        isValidString(data.verificationHash, 6, 128) &&
+        isValidOptionalString(data, 'instituteName', 120) &&
+        isValidOptionalString(data, 'instituteBranch', 140) &&
+        isValidOptionalString(data, 'authorizedSignatory', 80) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    match /registrationNumbers/{regNo} {
+      allow get, list: if isStaffOrAdmin();
+      allow create: if isAdmin() &&
+        regNo.matches('^[0-9]{12}$') &&
+        !exists(/databases/$(database)/documents/registrationNumbers/$(regNo)) &&
+        request.resource.data.keys().hasAll(['registrationNumber', 'studentId', 'allocatedByUid', 'createdAt']) &&
+        request.resource.data.keys().hasOnly(['registrationNumber', 'studentId', 'allocatedByUid', 'createdAt']) &&
+        request.resource.data.registrationNumber == regNo &&
+        isValidString(request.resource.data.studentId, 1, 80) &&
+        isValidString(request.resource.data.allocatedByUid, 1, 128) &&
+        isValidTimestamp(request.resource.data.createdAt);
+      allow update, delete: if false;
+    }
+
+    match /publicStudentVerifications/{regNo} {
+      allow get: if true;
+      allow list: if isStaffOrAdmin() || (request.query.limit != null && request.query.limit <= 10);
+      allow create, update: if isAdmin() &&
+        regNo.matches('^[0-9]{12}$') &&
+        isValidPublicStudentVerification(request.resource.data) &&
+        request.resource.data.registrationNumber == regNo;
+      allow delete: if isAdmin();
+    }
+
+    match /publicCertificateVerifications/{certificateId} {
+      allow get: if true;
+      allow list: if isStaffOrAdmin() || (request.query.limit != null && request.query.limit <= 10);
+      allow create, update: if isAdmin() &&
+        isValidPublicCertificateVerification(request.resource.data) &&
+        request.resource.data.certificateId == certificateId;
+      allow delete: if isAdmin();
+    }
   }
 }
+
 

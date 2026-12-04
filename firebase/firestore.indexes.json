@@ -25,6 +25,14 @@
       ]
     },
     {
+      "collectionGroup": "students",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "digitalIdStatus", "order": "ASCENDING" },
+        { "fieldPath": "fullNameLower", "order": "ASCENDING" }
+      ]
+    },
+    {
       "collectionGroup": "fees",
       "queryScope": "COLLECTION",
       "fields": [
@@ -86,6 +94,38 @@
       "fields": [
         { "fieldPath": "role", "order": "ASCENDING" },
         { "fieldPath": "active", "order": "ASCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "certificates",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "registrationNumber", "order": "ASCENDING" },
+        { "fieldPath": "createdAt", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "certificates",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "studentId", "order": "ASCENDING" },
+        { "fieldPath": "createdAt", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "publicStudentVerifications",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "fullNameLower", "order": "ASCENDING" },
+        { "fieldPath": "registrationNumber", "order": "ASCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "publicCertificateVerifications",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "registrationNumber", "order": "ASCENDING" },
+        { "fieldPath": "issueDateIso", "order": "DESCENDING" }
       ]
     }
   ],

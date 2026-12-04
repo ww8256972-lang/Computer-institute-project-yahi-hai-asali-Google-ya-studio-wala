@@ -101,6 +101,7 @@ val AllDrawerDestinations = listOf(
     com.waqar.institute.navigation.AppDrawer.academicProSuiteDestination,
     com.waqar.institute.navigation.AppDrawer.upiAutoEmiVaultDestination,
     com.waqar.institute.navigation.AppDrawer.tallyPracticeSimulatorDestination,
+    com.waqar.institute.navigation.AppDrawer.registrationVerificationDestination,
     // Strictly LAST item in Side Navigation Drawer across all 4 portals
     com.waqar.institute.navigation.AppDrawer.termsAndConditionsDestination
 )
@@ -822,6 +823,12 @@ private fun PortalShellBody(
                                 }
                                 com.waqar.institute.navigation.AppDrawer.ROUTE_TALLY_SIMULATOR -> {
                                     com.waqar.institute.tally.TallyPracticeSimulatorScreen()
+                                }
+                                com.waqar.institute.navigation.AppDrawer.ROUTE_REGISTRATION_VERIFICATION -> {
+                                    com.waqar.institute.registration.StudentRegistrationVerificationScreen(
+                                        state = state,
+                                        viewModel = viewModel
+                                    )
                                 }
                                 com.waqar.institute.navigation.AppDrawer.ROUTE_TERMS_AND_CONDITIONS -> {
                                     com.waqar.institute.ui.legal.TermsAndConditionsScreen()

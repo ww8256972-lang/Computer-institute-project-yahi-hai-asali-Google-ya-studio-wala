@@ -1384,7 +1384,12 @@ class InstituteViewModel(
         studentUsername: String = "",
         studentPassword: String = "",
         parentUsername: String = "",
-        parentPassword: String = ""
+        parentPassword: String = "",
+        semesterOrSession: String = "",
+        enrollmentDateIso: String = "",
+        completionDateIso: String = "",
+        digitalIdStatus: String = "",
+        idCardValidityDateIso: String = ""
     ) {
         if (!ensureActiveSessionOrSignOut()) return
         val uid = currentActorUid() ?: return
@@ -1425,6 +1430,10 @@ class InstituteViewModel(
         val safeNow = Timestamp(Date(System.currentTimeMillis() - 1000))
         val existingRecord = rawStudents.firstOrNull { it.id == id }
         val existingCreatedAt = existingRecord?.createdAt ?: safeNow
+        // Immutability guarantee: NEVER modify an existing valid 12-digit registration number
+        val existingPermanentRegNo = existingRecord?.registrationNumber?.trim().orEmpty()
+            .takeIf { com.waqar.institute.registration.StudentRegistrationManager.isValid12DigitRegistrationNumber(it) }
+            .orEmpty()
 
         val matchedBatch = rawBatches.firstOrNull {
             normKey(it.name) == normKey(batchName) || it.id.equals(batchName.trim(), ignoreCase = true)
@@ -1432,9 +1441,25 @@ class InstituteViewModel(
         val resolvedBatchId = matchedBatch?.id
             ?: "bat_${batchName.lowercase().replace(Regex("[^a-z0-9]"), "").take(8)}"
 
-        val record = StudentRecord(
+        val resolvedSession = semesterOrSession.trim()
+            .ifBlank { existingRecord?.semesterOrSession.orEmpty() }
+            .ifBlank { _uiState.value.preferences.academicSession.ifBlank { "2026-2027" } }
+        val resolvedEnrollmentDate = enrollmentDateIso.trim()
+            .ifBlank { existingRecord?.enrollmentDateIso.orEmpty() }
+            .ifBlank { todayIso() }
+        val resolvedCompletionDate = completionDateIso.trim()
+            .ifBlank { existingRecord?.completionDateIso.orEmpty() }
+        val resolvedDigitalIdStatus = digitalIdStatus.trim().uppercase()
+            .ifBlank { existingRecord?.digitalIdStatus.orEmpty() }
+            .ifBlank { "ACTIVE" }
+        val resolvedIdValidity = idCardValidityDateIso.trim()
+            .ifBlank { existingRecord?.idCardValidityDateIso.orEmpty() }
+            .ifBlank { com.waqar.institute.registration.StudentRegistrationManager.defaultValidityDateIso(1) }
+
+        val initialRecord = StudentRecord(
             id = id,
             enrollmentNo = enrollmentNo.ifBlank { "WCI-${System.currentTimeMillis() % 10000}" },
+            registrationNumber = existingPermanentRegNo,
             fullName = fullName.trim(),
             email = email.trim(),
             phone = phone.trim(),
@@ -1450,25 +1475,60 @@ class InstituteViewModel(
             attendancePercent = attendancePercent.coerceIn(0, 100),
             photoUri = photoUri.ifBlank { existingRecord?.photoUri.orEmpty() }.take(48000),
             attachmentName = attachmentName.ifBlank { existingRecord?.attachmentName.orEmpty() }.take(250),
+            enrollmentDateIso = resolvedEnrollmentDate,
+            completionDateIso = resolvedCompletionDate,
+            semesterOrSession = resolvedSession,
+            digitalIdStatus = resolvedDigitalIdStatus,
+            idCardValidityDateIso = resolvedIdValidity,
             ownerUid = uid,
             createdAt = existingCreatedAt
         )
 
         // Immediately update local cache and UI state so Student is visible right away
-        InstituteRepository.localStudentsCache[record.id] = record
-        rawStudents = listOf(record) + rawStudents.filterNot { it.id == record.id }
+        InstituteRepository.localStudentsCache[initialRecord.id] = initialRecord
+        rawStudents = listOf(initialRecord) + rawStudents.filterNot { it.id == initialRecord.id }
         recomputeRoleScopedData()
 
         viewModelScope.launch {
             _uiState.update {
                 it.copy(
                     provisioningStatus = ProvisioningStatus.PROVISIONING,
-                    provisioningMessage = "Saving ${record.fullName} to Cloud Firestore..."
+                    provisioningMessage = if (existingPermanentRegNo.isBlank()) {
+                        "Allocating unique 12-digit Registration Number & saving ${initialRecord.fullName}..."
+                    } else {
+                        "Saving ${initialRecord.fullName} (Reg #${existingPermanentRegNo}) to Cloud Firestore..."
+                    }
                 )
             }
             runCatching {
+                // 0. Server-authoritative 12-digit Registration Number allocation via Firestore transaction
+                val finalRegNo = if (existingPermanentRegNo.isNotBlank()) {
+                    existingPermanentRegNo
+                } else {
+                    repository.allocateUnique12DigitRegistrationNumber(
+                        studentId = id,
+                        actorUid = uid
+                    ).getOrElse { allocErr ->
+                        throw IllegalStateException(
+                            "Could not allocate unique 12-digit Registration Number: ${allocErr.localizedMessage ?: "Network/transaction failed"}"
+                        )
+                    }
+                }
+                val record = initialRecord.copy(registrationNumber = finalRegNo)
+                InstituteRepository.localStudentsCache[record.id] = record
+                rawStudents = listOf(record) + rawStudents.filterNot { it.id == record.id }
+                recomputeRoleScopedData()
+
                 // 1. Save Student record to Cloud Firestore
                 repository.saveStudentWithConfirmation(record).getOrThrow()
+
+                // 1b. Publish zero-PII live public verification projection (/publicStudentVerifications/{regNo})
+                val uiSnapshot = _uiState.value
+                repository.syncPublicStudentVerification(
+                    student = record,
+                    instituteName = uiSnapshot.preferences.instituteName,
+                    instituteBranch = uiSnapshot.preferences.instituteBranch
+                )
 
                 // 2. Provision Student Portal Username & Password
                 val effectiveStudentUsername = studentUsername.trim().ifBlank {
@@ -1544,9 +1604,15 @@ class InstituteViewModel(
                 }
 
                 recomputeRoleScopedData()
-                recordAudit("SAVE_STUDENT", "M03_STUDENTS", id, "INFO", "Saved student ${record.fullName} (${record.enrollmentNo})")
+                recordAudit(
+                    "SAVE_STUDENT",
+                    "M03_STUDENTS",
+                    id,
+                    "INFO",
+                    "Saved student ${record.fullName} (Reg: ${record.registrationNumber}, Roll: ${record.enrollmentNo})"
+                )
                 val summary = buildString {
-                    append("Saved ${record.fullName} to Cloud Firestore")
+                    append("Saved ${record.fullName} • Reg No: ${record.registrationNumber}")
                     if (cleanStudentPass.length >= 6) append(" • Student Login: @$effectiveStudentUsername")
                     if (cleanParentPass.length >= 6) append(" • Parent Login: @$effectiveParentUsername")
                     if (cleanStudentPass.isBlank() && existingId == null) append(" (Assign portal password in Security/Credentials)")
@@ -1559,7 +1625,7 @@ class InstituteViewModel(
                 }
                 postMessage(summary)
             }.onFailure { err ->
-                val msg = "Cloud sync failed for ${record.fullName}: ${err.localizedMessage ?: "Network/permission error"}"
+                val msg = "Cloud sync failed for ${initialRecord.fullName}: ${err.localizedMessage ?: "Network/permission error"}"
                 _uiState.update {
                     it.copy(
                         provisioningStatus = ProvisioningStatus.FAILED,
@@ -1568,6 +1634,113 @@ class InstituteViewModel(
                 }
                 postMessage(msg)
             }
+        }
+    }
+
+    fun setStudentDigitalIdStatus(
+        student: StudentRecord,
+        newDigitalIdStatus: String,
+        newStudentStatus: String = student.status,
+        validityDateIso: String = student.idCardValidityDateIso
+    ) {
+        if (!ensureActiveSessionOrSignOut()) return
+        val uid = currentActorUid() ?: return
+        val normalizedIdStatus = newDigitalIdStatus.trim().uppercase()
+            .takeIf { it in setOf("ACTIVE", "INACTIVE", "SUSPENDED", "EXPIRED") } ?: "ACTIVE"
+        val normalizedValidity = validityDateIso.trim()
+            .ifBlank { com.waqar.institute.registration.StudentRegistrationManager.defaultValidityDateIso(1) }
+
+        viewModelScope.launch {
+            runCatching {
+                val regNo = if (com.waqar.institute.registration.StudentRegistrationManager.isValid12DigitRegistrationNumber(student.registrationNumber)) {
+                    student.registrationNumber.trim()
+                } else {
+                    repository.allocateUnique12DigitRegistrationNumber(student.id, uid).getOrThrow()
+                }
+                val updated = student.copy(
+                    registrationNumber = regNo,
+                    status = newStudentStatus,
+                    digitalIdStatus = normalizedIdStatus,
+                    idCardValidityDateIso = normalizedValidity
+                )
+                InstituteRepository.localStudentsCache[updated.id] = updated
+                rawStudents = listOf(updated) + rawStudents.filterNot { it.id == updated.id }
+                recomputeRoleScopedData()
+                repository.saveStudentWithConfirmation(updated).getOrThrow()
+                val snap = _uiState.value
+                repository.syncPublicStudentVerification(
+                    student = updated,
+                    instituteName = snap.preferences.instituteName,
+                    instituteBranch = snap.preferences.instituteBranch
+                )
+                recordAudit(
+                    "UPDATE_DIGITAL_ID_STATUS",
+                    "M30_REGISTRATION_VERIFICATION",
+                    updated.id,
+                    "INFO",
+                    "Updated Digital ID status for ${updated.fullName} (Reg: $regNo) -> $normalizedIdStatus (Valid: $normalizedValidity)"
+                )
+                postMessage("Digital ID updated: ${updated.fullName} -> $normalizedIdStatus (Reg: $regNo)")
+            }.onFailure { err ->
+                postMessage("Digital ID update failed: ${err.localizedMessage ?: "error"}")
+            }
+        }
+    }
+
+    fun backfillMissingRegistrationNumbers() {
+        if (!ensureActiveSessionOrSignOut()) return
+        val uid = currentActorUid() ?: return
+        val missing = rawStudents.filter {
+            !com.waqar.institute.registration.StudentRegistrationManager.isValid12DigitRegistrationNumber(it.registrationNumber)
+        }
+        if (missing.isEmpty()) {
+            postMessage("All ${rawStudents.size} students already have permanent 12-digit Registration Numbers.")
+            return
+        }
+        viewModelScope.launch {
+            var allocatedCount = 0
+            val snap = _uiState.value
+            for (student in missing) {
+                val regRes = repository.allocateUnique12DigitRegistrationNumber(student.id, uid)
+                val regNo = regRes.getOrNull() ?: continue
+                val updated = student.copy(
+                    registrationNumber = regNo,
+                    enrollmentDateIso = student.enrollmentDateIso.ifBlank { todayIso() },
+                    idCardValidityDateIso = student.idCardValidityDateIso.ifBlank {
+                        com.waqar.institute.registration.StudentRegistrationManager.defaultValidityDateIso(1)
+                    }
+                )
+                runCatching {
+                    repository.saveStudentWithConfirmation(updated).getOrThrow()
+                    repository.syncPublicStudentVerification(
+                        student = updated,
+                        instituteName = snap.preferences.instituteName,
+                        instituteBranch = snap.preferences.instituteBranch
+                    )
+                    InstituteRepository.localStudentsCache[updated.id] = updated
+                    rawStudents = listOf(updated) + rawStudents.filterNot { it.id == updated.id }
+                    allocatedCount++
+                }
+            }
+            recomputeRoleScopedData()
+            recordAudit(
+                "BACKFILL_REGISTRATION_NUMBERS",
+                "M30_REGISTRATION_VERIFICATION",
+                "batch",
+                "INFO",
+                "Allocated permanent 12-digit registration numbers to $allocatedCount/${missing.size} students."
+            )
+            postMessage("Assigned permanent 12-digit Registration Numbers to $allocatedCount student(s) & synced live verification.")
+        }
+    }
+
+    fun searchStudentsServerSide(
+        query: String,
+        onResult: (List<StudentRecord>) -> Unit
+    ) {
+        viewModelScope.launch {
+            val remote = repository.searchStudentsIndexed(query, limit = 25L)
+            onResult(remote)
         }
     }
 
@@ -2690,14 +2863,21 @@ class InstituteViewModel(
         courseName: String,
         grade: String,
         enrollmentNo: String = "",
-        biometricActionSignatureHex: String = ""
+        biometricActionSignatureHex: String = "",
+        certificateTitle: String = "",
+        validityDateIso: String = "",
+        marksObtained: Int = 0,
+        totalMarks: Int = 100,
+        percentage: Double = 0.0
     ) {
         if (!ensureActiveSessionOrSignOut()) return
         val uid = currentActorUid() ?: return
         val serialNo = "WCI-CERT-${2026}-${(10000..99999).random()}"
         val id = serialNo
         val matchedStu = _uiState.value.students.firstOrNull {
-            it.id == studentId || it.enrollmentNo.equals(enrollmentNo, ignoreCase = true) ||
+            it.id == studentId ||
+                it.registrationNumber.equals(enrollmentNo.trim(), ignoreCase = true) ||
+                it.enrollmentNo.equals(enrollmentNo, ignoreCase = true) ||
                 it.fullName.equals(studentName.trim(), ignoreCase = true)
         }
         val cleanRollOrId = enrollmentNo.trim().ifBlank {
@@ -2707,9 +2887,25 @@ class InstituteViewModel(
         val cleanCourseName = courseName.trim().ifBlank { matchedStu?.courseName ?: "ADCA" }
         val cleanGrade = grade.ifBlank { "A+" }
         val issueDateIso = todayIso()
+        val resolvedRegNo = matchedStu?.registrationNumber?.trim().orEmpty()
+        val resolvedTitle = certificateTitle.trim().ifBlank { "$certType — $cleanCourseName" }
+        val resolvedTotalMarks = totalMarks.coerceAtLeast(1)
+        val resolvedMarks = marksObtained.coerceIn(0, resolvedTotalMarks)
+        val resolvedPct = when {
+            percentage > 0.0 -> percentage.coerceIn(0.0, 100.0)
+            resolvedMarks > 0 -> kotlin.math.round((resolvedMarks.toDouble() * 10000.0) / resolvedTotalMarks.toDouble()) / 100.0
+            else -> when (cleanGrade.uppercase()) {
+                "A+" -> 95.0
+                "A" -> 85.0
+                "B+" -> 75.0
+                "B" -> 65.0
+                "C" -> 50.0
+                else -> 80.0
+            }
+        }
         val verificationHash = com.waqar.institute.certificate.CertificateQrGenerator.computeCanonicalVerificationHash(
             certSerialNo = serialNo,
-            studentIdOrRoll = cleanRollOrId,
+            studentIdOrRoll = resolvedRegNo.ifBlank { cleanRollOrId },
             studentName = cleanStudentName,
             courseName = cleanCourseName,
             grade = cleanGrade,
@@ -2719,11 +2915,19 @@ class InstituteViewModel(
             id = id,
             serialNo = serialNo,
             certType = certType,
-            studentId = cleanRollOrId,
+            registrationNumber = resolvedRegNo,
+            certificateTitle = resolvedTitle,
+            studentId = matchedStu?.id ?: cleanRollOrId,
             studentName = cleanStudentName,
+            photoUri = matchedStu?.photoUri.orEmpty().take(48000),
             courseName = cleanCourseName,
             grade = cleanGrade,
+            marksObtained = resolvedMarks,
+            totalMarks = resolvedTotalMarks,
+            percentage = resolvedPct,
             issueDateIso = issueDateIso,
+            validityDateIso = validityDateIso.trim(),
+            certificateStatus = "VERIFIED",
             verificationHash = verificationHash,
             revoked = false,
             ownerUid = uid,
@@ -2734,10 +2938,17 @@ class InstituteViewModel(
         viewModelScope.launch {
             runCatching {
                 repository.saveCertificate(cert)
+                val snap = _uiState.value
+                repository.syncPublicCertificateVerification(
+                    cert = cert,
+                    studentPhotoUri = matchedStu?.photoUri.orEmpty(),
+                    instituteName = snap.preferences.instituteName,
+                    instituteBranch = snap.preferences.instituteBranch
+                )
                 val sigSuffix = if (biometricActionSignatureHex.isNotBlank()) {
                     " [BioSig:${biometricActionSignatureHex.take(16)}]"
                 } else ""
-                recordAudit("ISSUE_CERTIFICATE", "M12_CERTIFICATES", id, "INFO", "Issued $serialNo to $cleanStudentName ($cleanRollOrId)$sigSuffix")
+                recordAudit("ISSUE_CERTIFICATE", "M12_CERTIFICATES", id, "INFO", "Issued $serialNo to $cleanStudentName (Reg: ${resolvedRegNo.ifBlank { cleanRollOrId }})$sigSuffix")
                 withContext(Dispatchers.IO) {
                     com.waqar.institute.security.ServerAuditHashChainClient.sealAuditChainEvent(
                         context = appContext,
@@ -2745,7 +2956,8 @@ class InstituteViewModel(
                         recordId = serialNo,
                         payload = mapOf(
                             "serialNo" to serialNo,
-                            "studentId" to cleanRollOrId,
+                            "registrationNumber" to resolvedRegNo,
+                            "studentId" to cert.studentId,
                             "studentName" to cleanStudentName,
                             "courseName" to cleanCourseName,
                             "grade" to cleanGrade,
@@ -2755,8 +2967,81 @@ class InstituteViewModel(
                         biometricSignatureHex = biometricActionSignatureHex
                     )
                 }
-                postMessage("Issued Certificate $serialNo for $cleanStudentName (Roll: $cleanRollOrId)")
+                postMessage("Issued Certificate $serialNo for $cleanStudentName (Live Public QR Ready)")
             }.onFailure { postMessage("Certificate error: ${it.localizedMessage}") }
+        }
+    }
+
+    fun setCertificateRevokedStatus(cert: CertificateRecord, revoked: Boolean) {
+        if (!ensureActiveSessionOrSignOut()) return
+        val updated = cert.copy(
+            revoked = revoked,
+            certificateStatus = if (revoked) "REVOKED" else com.waqar.institute.registration.StudentRegistrationManager.resolveEffectiveCertificateStatus(
+                cert.copy(revoked = false, certificateStatus = "VERIFIED")
+            )
+        )
+        rawCertificates = listOf(updated) + rawCertificates.filterNot { it.id == updated.id }
+        recomputeRoleScopedData()
+        viewModelScope.launch {
+            runCatching {
+                repository.saveCertificate(updated)
+                val snap = _uiState.value
+                val stuPhoto = rawStudents.firstOrNull {
+                    it.id == updated.studentId ||
+                        (updated.registrationNumber.isNotBlank() && it.registrationNumber == updated.registrationNumber)
+                }?.photoUri.orEmpty()
+                repository.syncPublicCertificateVerification(
+                    cert = updated,
+                    studentPhotoUri = updated.photoUri.ifBlank { stuPhoto },
+                    instituteName = snap.preferences.instituteName,
+                    instituteBranch = snap.preferences.instituteBranch
+                )
+                recordAudit(
+                    if (revoked) "REVOKE_CERTIFICATE" else "RESTORE_CERTIFICATE",
+                    "M30_REGISTRATION_VERIFICATION",
+                    updated.id,
+                    if (revoked) "WARNING" else "INFO",
+                    "${if (revoked) "Revoked" else "Re-verified"} certificate ${updated.serialNo} for ${updated.studentName}"
+                )
+                postMessage(
+                    if (revoked) "Certificate ${updated.serialNo} REVOKED live on verification portal."
+                    else "Certificate ${updated.serialNo} restored to VERIFIED."
+                )
+            }.onFailure { postMessage("Certificate update error: ${it.localizedMessage}") }
+        }
+    }
+
+    fun updateCertificateValidity(cert: CertificateRecord, validityDateIso: String) {
+        if (!ensureActiveSessionOrSignOut()) return
+        val cleanDate = validityDateIso.trim()
+        val candidate = cert.copy(validityDateIso = cleanDate)
+        val effectiveStatus = com.waqar.institute.registration.StudentRegistrationManager.resolveEffectiveCertificateStatus(candidate)
+        val updated = candidate.copy(certificateStatus = effectiveStatus)
+        rawCertificates = listOf(updated) + rawCertificates.filterNot { it.id == updated.id }
+        recomputeRoleScopedData()
+        viewModelScope.launch {
+            runCatching {
+                repository.saveCertificate(updated)
+                val snap = _uiState.value
+                val stuPhoto = rawStudents.firstOrNull {
+                    it.id == updated.studentId ||
+                        (updated.registrationNumber.isNotBlank() && it.registrationNumber == updated.registrationNumber)
+                }?.photoUri.orEmpty()
+                repository.syncPublicCertificateVerification(
+                    cert = updated,
+                    studentPhotoUri = updated.photoUri.ifBlank { stuPhoto },
+                    instituteName = snap.preferences.instituteName,
+                    instituteBranch = snap.preferences.instituteBranch
+                )
+                recordAudit(
+                    "UPDATE_CERTIFICATE_VALIDITY",
+                    "M30_REGISTRATION_VERIFICATION",
+                    updated.id,
+                    "INFO",
+                    "Updated validity of ${updated.serialNo} to ${cleanDate.ifBlank { "Lifetime" }} ($effectiveStatus)"
+                )
+                postMessage("Updated validity for ${updated.serialNo}: ${cleanDate.ifBlank { "No expiry" }} ($effectiveStatus)")
+            }.onFailure { postMessage("Validity update error: ${it.localizedMessage}") }
         }
     }
 

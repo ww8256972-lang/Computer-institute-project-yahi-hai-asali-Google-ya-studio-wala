@@ -1,7 +1,8 @@
 {
   "firestore": {
     "database": "ai-studio-android-waqarins-b07db193-f2b2-469a-b782-7cb127ebd6a1",
-    "rules": "firestore.rules"
+    "rules": "firestore.rules",
+    "indexes": "firestore.indexes.json"
   },
   "functions": {
     "source": "functions"
@@ -41,14 +42,40 @@
           },
           {
             "key": "Content-Security-Policy",
-            "value": "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https://firestore.googleapis.com https://identitytoolkit.googleapis.com; frame-ancestors 'none'; base-uri 'self';"
+            "value": "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https://firestore.googleapis.com https://identitytoolkit.googleapis.com https://asia-east1-gen-lang-client-0309263247.cloudfunctions.net; frame-ancestors 'none'; base-uri 'self';"
           }
         ]
       }
     ],
     "rewrites": [
       {
+        "source": "/api/verify",
+        "function": {
+          "functionId": "publicVerifyLookup",
+          "region": "asia-east1"
+        }
+      },
+      {
+        "source": "/api/verify/**",
+        "function": {
+          "functionId": "publicVerifyLookup",
+          "region": "asia-east1"
+        }
+      },
+      {
         "source": "/verify",
+        "destination": "/verify/index.html"
+      },
+      {
+        "source": "/verify/certificate/**",
+        "destination": "/verify/index.html"
+      },
+      {
+        "source": "/verify/id/**",
+        "destination": "/verify/index.html"
+      },
+      {
+        "source": "/verify/student/**",
         "destination": "/verify/index.html"
       },
       {

@@ -1990,3 +1990,341 @@ exports.verifyAuditHashChain = onRequest(
     }
   }
 );
+
+// =========================================================================
+// 11. SERVER-AUTHORITATIVE 12-DIGIT REGISTRATION NUMBER GENERATOR
+// =========================================================================
+function generateCrypto12DigitRegNo() {
+  // Uniform CSPRNG integer in [100000000000, 999999999999] (exact 12 digits, no leading 0)
+  return String(crypto.randomInt(100000000000, 1000000000000));
+}
+
+function resolveEffectiveCertStatusServer(cert) {
+  if (!cert) return "NOT FOUND";
+  if (cert.revoked === true || String(cert.certificateStatus || "").toUpperCase() === "REVOKED") {
+    return "REVOKED";
+  }
+  const validity = String(cert.validityDateIso || "").trim();
+  if (validity && /^\d{4}-\d{2}-\d{2}/.test(validity)) {
+    const expiryMs = Date.parse(`${validity.slice(0, 10)}T23:59:59Z`);
+    if (!Number.isNaN(expiryMs) && Date.now() > expiryMs) {
+      return "EXPIRED";
+    }
+  }
+  if (String(cert.certificateStatus || "").toUpperCase() === "EXPIRED") {
+    return "EXPIRED";
+  }
+  return "VERIFIED";
+}
+
+function resolveEffectiveStudentIdStatusServer(student) {
+  if (!student) return "NOT FOUND";
+  const acctStatus = String(student.studentStatus || student.status || "ACTIVE").toUpperCase();
+  const idStatus = String(student.digitalIdStatus || "ACTIVE").toUpperCase();
+  if (acctStatus === "SUSPENDED" || acctStatus === "SUSPENDED_SECURITY" || idStatus === "SUSPENDED") {
+    return "SUSPENDED";
+  }
+  if (acctStatus === "DROPPED" || acctStatus === "INACTIVE" || idStatus === "INACTIVE") {
+    return "INACTIVE";
+  }
+  const validity = String(student.idCardValidityDateIso || "").trim();
+  if (validity && /^\d{4}-\d{2}-\d{2}/.test(validity)) {
+    const expiryMs = Date.parse(`${validity.slice(0, 10)}T23:59:59Z`);
+    if (!Number.isNaN(expiryMs) && Date.now() > expiryMs) {
+      return "EXPIRED";
+    }
+  }
+  if (idStatus === "EXPIRED") {
+    return "EXPIRED";
+  }
+  return "ACTIVE STUDENT";
+}
+
+function sanitizePublicStudentRecord(docData) {
+  if (!docData) return null;
+  return {
+    registrationNumber: String(docData.registrationNumber || ""),
+    studentId: String(docData.studentId || docData.id || ""),
+    fullName: String(docData.fullName || ""),
+    photoUri: String(docData.photoUri || ""),
+    courseName: String(docData.courseName || ""),
+    semesterOrSession: String(docData.semesterOrSession || "Academic Session 2026-2027"),
+    enrollmentDateIso: String(docData.enrollmentDateIso || ""),
+    completionDateIso: String(docData.completionDateIso || ""),
+    idCardValidityDateIso: String(docData.idCardValidityDateIso || ""),
+    studentStatus: String(docData.studentStatus || docData.status || "ACTIVE"),
+    digitalIdStatus: String(docData.digitalIdStatus || "ACTIVE"),
+    effectiveStatus: resolveEffectiveStudentIdStatusServer(docData),
+    instituteName: String(docData.instituteName || "Waqar Computer Institute"),
+    instituteBranch: String(docData.instituteBranch || "Main Campus • ISO 9001:2015 Certified"),
+  };
+}
+
+function sanitizePublicCertificateRecord(docData, docId) {
+  if (!docData) return null;
+  const totalMarks = Number(docData.totalMarks || 100);
+  const marksObtained = Number(docData.marksObtained || 0);
+  const percentage = typeof docData.percentage === "number"
+    ? docData.percentage
+    : (totalMarks > 0 && marksObtained > 0 ? Math.round((marksObtained * 10000) / totalMarks) / 100 : 0);
+  return {
+    certificateId: String(docData.certificateId || docData.serialNo || docId || ""),
+    serialNo: String(docData.serialNo || docData.certificateNo || docId || ""),
+    registrationNumber: String(docData.registrationNumber || ""),
+    studentId: String(docData.studentId || ""),
+    studentName: String(docData.studentName || ""),
+    photoUri: String(docData.photoUri || ""),
+    courseName: String(docData.courseName || ""),
+    certificateTitle: String(docData.certificateTitle || docData.certType || "Certificate of Completion"),
+    issueDateIso: String(docData.issueDateIso || ""),
+    validityDateIso: String(docData.validityDateIso || ""),
+    marksObtained,
+    totalMarks,
+    percentage,
+    grade: String(docData.grade || ""),
+    revoked: Boolean(docData.revoked),
+    certificateStatus: resolveEffectiveCertStatusServer(docData),
+    verificationHash: String(docData.verificationHash || ""),
+    instituteName: String(docData.instituteName || "Waqar Computer Institute"),
+    instituteBranch: String(docData.instituteBranch || "Main Campus • ISO 9001:2015 Certified"),
+    authorizedSignatory: String(docData.authorizedSignatory || "Waqar"),
+  };
+}
+
+exports.allocateStudentRegistrationNumber = onRequest(
+  { region: "asia-east1", cors: true, maxInstances: 10 },
+  async (req, res) => {
+    applySecurityHeaders(res);
+    if (req.method === "OPTIONS") return res.status(204).send("");
+    if (req.method !== "POST") return res.status(405).json({ error: "Method Not Allowed" });
+
+    const authHeader = String(req.headers.authorization || "");
+    if (!authHeader.startsWith("Bearer ")) {
+      return res.status(401).json({ error: "Missing Firebase Authorization Bearer token." });
+    }
+    let decoded;
+    try {
+      decoded = await admin.auth().verifyIdToken(authHeader.slice(7).trim(), true);
+    } catch (_) {
+      return res.status(401).json({ error: "Invalid or expired Firebase ID token." });
+    }
+
+    const db = namedDb();
+    const userDoc = await db.collection("users").doc(decoded.uid).get();
+    const userRole = String(decoded.role || (userDoc.exists ? userDoc.data().role : "") || "").toLowerCase();
+    const isBootstrapAdmin = String(decoded.email || "").toLowerCase() === BOOTSTRAP_ADMIN_EMAIL.toLowerCase();
+    if (userRole !== "admin" && !isBootstrapAdmin) {
+      return res.status(403).json({ error: "Forbidden: Admin privileges required to allocate registration numbers." });
+    }
+
+    const clientIp = (req.headers["x-forwarded-for"] || req.ip || "ip_unknown").toString().split(",")[0].trim();
+    const rate = await checkAndConsumeServerRateLimit(`alloc_reg:${decoded.uid}:${clientIp}`);
+    if (!rate.allowed) {
+      res.setHeader("Retry-After", String(rate.retryAfterSec));
+      return res.status(429).json({ error: `Rate limit exceeded. Retry in ${rate.retryAfterSec}s.` });
+    }
+
+    const studentId = String((req.body && req.body.studentId) || "").trim();
+    if (!studentId || studentId.length > 80) {
+      return res.status(400).json({ error: "Valid studentId is required." });
+    }
+
+    try {
+      // Idempotency: if student already has a permanent 12-digit registration number, return it unchanged
+      const existingStudent = await db.collection("students").doc(studentId).get();
+      if (existingStudent.exists) {
+        const existingReg = String(existingStudent.data().registrationNumber || "").trim();
+        if (/^[0-9]{12}$/.test(existingReg)) {
+          return res.status(200).json({ registrationNumber: existingReg, reusedExisting: true });
+        }
+      }
+
+      const MAX_ATTEMPTS = 24;
+      for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+        const candidate = generateCrypto12DigitRegNo();
+        const regRef = db.collection("registrationNumbers").doc(candidate);
+        const allocated = await db.runTransaction(async (tx) => {
+          const snap = await tx.get(regRef);
+          if (snap.exists) return null;
+          tx.create(regRef, {
+            registrationNumber: candidate,
+            studentId,
+            allocatedByUid: decoded.uid,
+            createdAt: FieldValue.serverTimestamp(),
+          });
+          return candidate;
+        });
+        if (allocated) {
+          return res.status(200).json({ registrationNumber: allocated, attempt, reusedExisting: false });
+        }
+      }
+      return res.status(503).json({ error: "Unable to allocate unique 12-digit registration number after maximum retries." });
+    } catch (err) {
+      return res.status(500).json({ error: err.message || "Registration number allocation failed." });
+    }
+  }
+);
+
+// =========================================================================
+// 12. PUBLIC VERIFICATION PORTAL API (RATE-LIMITED, ZERO-PII)
+// Supports:
+//   - GET /api/verify?type=certificate&id=<CERT_ID>
+//   - GET /api/verify?type=id&id=<REG_NO_OR_STUDENT_ID>
+//   - GET /api/verify?type=student&reg=<12_DIGIT_REG_NO>
+//   - GET /api/verify?type=search&q=<REG_NO_OR_NAME>
+// =========================================================================
+exports.publicVerifyLookup = onRequest(
+  { region: "asia-east1", cors: true, maxInstances: 20 },
+  async (req, res) => {
+    applySecurityHeaders(res);
+    res.setHeader("Cache-Control", "no-store, max-age=0");
+    if (req.method === "OPTIONS") return res.status(204).send("");
+    if (req.method !== "GET") return res.status(405).json({ error: "Method Not Allowed" });
+
+    const clientIp = (req.headers["x-forwarded-for"] || req.ip || "ip_unknown").toString().split(",")[0].trim();
+    const rate = await checkAndConsumeServerRateLimit(`public_verify:${clientIp}`);
+    if (!rate.allowed) {
+      res.setHeader("Retry-After", String(rate.retryAfterSec));
+      return res.status(429).json({
+        found: false,
+        status: "RATE_LIMITED",
+        error: `Too many verification requests. Retry in ${rate.retryAfterSec}s.`,
+      });
+    }
+
+    const db = namedDb();
+    const type = String(req.query.type || "").trim().toLowerCase();
+    const rawId = String(req.query.id || req.query.cert_id || req.query.reg || req.query.q || "").trim();
+
+    if (!rawId || rawId.length > 120) {
+      return res.status(400).json({ found: false, status: "INVALID_QUERY", error: "Please provide a valid verification identifier." });
+    }
+
+    try {
+      if (type === "certificate" || req.query.cert_id) {
+        const cleanId = rawId.replace(/[^A-Za-z0-9._-]/g, "");
+        if (!cleanId) {
+          return res.status(400).json({ found: false, status: "INVALID CERTIFICATE", error: "Invalid certificate serial format." });
+        }
+        let certSnap = await db.collection("publicCertificateVerifications").doc(cleanId).get();
+        let certData = certSnap.exists ? certSnap.data() : null;
+        if (!certData) {
+          const rawCertSnap = await db.collection("certificates").doc(cleanId).get();
+          if (rawCertSnap.exists) {
+            certData = rawCertSnap.data();
+          } else {
+            const bySerial = await db.collection("publicCertificateVerifications").where("serialNo", "==", cleanId).limit(1).get();
+            if (!bySerial.empty) certData = bySerial.docs[0].data();
+          }
+        }
+        if (!certData) {
+          return res.status(404).json({ found: false, type: "certificate", status: "NOT FOUND" });
+        }
+        // Enrich with student live photo/regNo if missing on legacy cert doc (ZERO PII copied)
+        if ((!certData.photoUri || !certData.registrationNumber) && certData.studentId) {
+          const stSnap = await db.collection("students").doc(String(certData.studentId)).get();
+          if (stSnap.exists) {
+            const st = stSnap.data() || {};
+            if (!certData.photoUri && st.photoUri) certData.photoUri = st.photoUri;
+            if (!certData.registrationNumber && st.registrationNumber) certData.registrationNumber = st.registrationNumber;
+          }
+        }
+        const safeCert = sanitizePublicCertificateRecord(certData, cleanId);
+        return res.status(200).json({
+          found: true,
+          type: "certificate",
+          status: safeCert.certificateStatus,
+          certificate: safeCert,
+        });
+      }
+
+      if (type === "id" || type === "student") {
+        const cleanId = rawId.replace(/[^A-Za-z0-9._-]/g, "");
+        let studentPublic = null;
+        if (/^[0-9]{12}$/.test(cleanId)) {
+          const pubSnap = await db.collection("publicStudentVerifications").doc(cleanId).get();
+          if (pubSnap.exists) studentPublic = sanitizePublicStudentRecord(pubSnap.data());
+        }
+        if (!studentPublic) {
+          // Indexed lookup by studentId or registrationNumber
+          const byId = await db.collection("students").doc(cleanId).get();
+          if (byId.exists) {
+            studentPublic = sanitizePublicStudentRecord({ ...byId.data(), studentId: byId.id });
+          } else {
+            const byReg = await db.collection("students").where("registrationNumber", "==", cleanId).limit(1).get();
+            if (!byReg.empty) {
+              studentPublic = sanitizePublicStudentRecord({ ...byReg.docs[0].data(), studentId: byReg.docs[0].id });
+            }
+          }
+        }
+        if (!studentPublic) {
+          return res.status(404).json({ found: false, type: "id", status: "NOT FOUND" });
+        }
+        // Fetch verified certificates associated with this registrationNumber or studentId (limit 10)
+        const certs = [];
+        if (studentPublic.registrationNumber) {
+          const certQuery = await db.collection("publicCertificateVerifications")
+            .where("registrationNumber", "==", studentPublic.registrationNumber)
+            .limit(10)
+            .get();
+          certQuery.forEach((d) => certs.push(sanitizePublicCertificateRecord(d.data(), d.id)));
+        }
+        return res.status(200).json({
+          found: true,
+          type: "id",
+          status: studentPublic.effectiveStatus,
+          student: studentPublic,
+          certificates: certs,
+        });
+      }
+
+      // Unified public verification search (12-digit Reg No OR privacy-safe Name prefix search)
+      const digitsOnly = rawId.replace(/\s+/g, "");
+      if (/^[0-9]{12}$/.test(digitsOnly)) {
+        const pubSnap = await db.collection("publicStudentVerifications").doc(digitsOnly).get();
+        if (pubSnap.exists) {
+          const student = sanitizePublicStudentRecord(pubSnap.data());
+          const certQuery = await db.collection("publicCertificateVerifications")
+            .where("registrationNumber", "==", digitsOnly)
+            .limit(10)
+            .get();
+          const certificates = [];
+          certQuery.forEach((d) => certificates.push(sanitizePublicCertificateRecord(d.data(), d.id)));
+          return res.status(200).json({
+            found: true,
+            type: "search",
+            exactMatch: true,
+            results: [{ ...student, certificates }],
+          });
+        }
+        return res.status(404).json({ found: false, type: "search", status: "NOT FOUND", results: [] });
+      }
+
+      // Name prefix search (minimum 3 characters to prevent bulk scraping, max 8 public-only results)
+      const nameLower = rawId.toLowerCase().trim();
+      if (nameLower.length < 3) {
+        return res.status(400).json({
+          found: false,
+          status: "INVALID_QUERY",
+          error: "Enter a 12-digit Registration Number or at least 3 letters of the student's name.",
+        });
+      }
+      const nameSnap = await db.collection("publicStudentVerifications")
+        .where("fullNameLower", ">=", nameLower)
+        .where("fullNameLower", "<=", `${nameLower}\uf8ff`)
+        .limit(8)
+        .get();
+      const results = [];
+      nameSnap.forEach((d) => results.push(sanitizePublicStudentRecord(d.data())));
+      return res.status(200).json({
+        found: results.length > 0,
+        type: "search",
+        exactMatch: false,
+        results,
+      });
+    } catch (err) {
+      return res.status(500).json({ found: false, status: "ERROR", error: err.message || "Verification lookup failed." });
+    }
+  }
+);
+

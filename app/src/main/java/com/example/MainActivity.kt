@@ -586,8 +586,20 @@ private fun CertificateVerificationDeepLinkDialog(
     onDismiss: () -> Unit
 ) {
     val dialogContext = androidx.compose.ui.platform.LocalContext.current
-    val certId = verifyUri.getQueryParameter("cert_id") ?: verifyUri.getQueryParameter("id") ?: ""
-    val rollNo = verifyUri.getQueryParameter("roll") ?: verifyUri.getQueryParameter("r") ?: ""
+    val pathSegments = verifyUri.pathSegments ?: emptyList()
+    val pathMode = when {
+        pathSegments.size >= 3 && pathSegments[0].equals("verify", ignoreCase = true) -> pathSegments[1].lowercase()
+        else -> "certificate"
+    }
+    val pathTargetId = if (pathSegments.size >= 3 && pathSegments[0].equals("verify", ignoreCase = true)) {
+        pathSegments[2].trim()
+    } else ""
+    val certId = verifyUri.getQueryParameter("cert_id")
+        ?: verifyUri.getQueryParameter("id")
+        ?: pathTargetId
+    val rollNo = verifyUri.getQueryParameter("roll")
+        ?: verifyUri.getQueryParameter("r")
+        ?: (if (pathMode == "id" || pathMode == "student") pathTargetId else "")
     val qrName = verifyUri.getQueryParameter("name").orEmpty()
     val qrCourse = verifyUri.getQueryParameter("course").orEmpty()
     val qrGrade = verifyUri.getQueryParameter("grade") ?: verifyUri.getQueryParameter("g") ?: ""
@@ -603,7 +615,32 @@ private fun CertificateVerificationDeepLinkDialog(
     var isRevoked by remember(certId) { mutableStateOf(false) }
     var isVerified by remember(certId) { mutableStateOf(false) }
 
-    LaunchedEffect(certId, localCertificates) {
+    LaunchedEffect(certId, pathMode, localCertificates) {
+        val db = Firebase.firestore("ai-studio-android-waqarins-b07db193-f2b2-469a-b782-7cb127ebd6a1")
+        if ((pathMode == "id" || pathMode == "student") && certId.isNotBlank()) {
+            runCatching {
+                val stuSnap = db.collection("publicStudentVerifications").document(certId).get().await()
+                if (stuSnap.exists()) {
+                    cloudName = stuSnap.getString("fullName").orEmpty()
+                    cloudCourse = stuSnap.getString("courseName").orEmpty()
+                    cloudIssued = stuSnap.getString("enrollmentDateIso").orEmpty()
+                    val digStatus = stuSnap.getString("digitalIdStatus").orEmpty().uppercase()
+                    val acctStatus = stuSnap.getString("studentStatus").orEmpty().uppercase()
+                    isRevoked = digStatus == "SUSPENDED" || acctStatus == "SUSPENDED"
+                    isVerified = !isRevoked && digStatus == "ACTIVE" && acctStatus == "ACTIVE"
+                    cloudStatus = when {
+                        isRevoked -> "SUSPENDED STUDENT ID"
+                        isVerified -> "ACTIVE STUDENT VERIFIED ✓"
+                        else -> "DIGITAL ID STATUS: ${digStatus.ifBlank { acctStatus }}"
+                    }
+                    return@LaunchedEffect
+                } else {
+                    cloudStatus = "Student Registration '$certId' not found in public registry"
+                    return@LaunchedEffect
+                }
+            }
+        }
+
         val localMatch = localCertificates.firstOrNull {
             it.serialNo.equals(certId, ignoreCase = true) || it.id.equals(certId, ignoreCase = true)
         }
@@ -631,14 +668,15 @@ private fun CertificateVerificationDeepLinkDialog(
 
         if (certId.isNotBlank()) {
             runCatching {
-                val db = Firebase.firestore("ai-studio-android-waqarins-b07db193-f2b2-469a-b782-7cb127ebd6a1")
-                val snap = db.collection("certificates").document(certId).get().await()
+                val pubSnap = db.collection("publicCertificateVerifications").document(certId).get().await()
+                val snap = if (pubSnap.exists()) pubSnap else db.collection("certificates").document(certId).get().await()
                 if (snap.exists()) {
                     cloudName = snap.getString("studentName")?.ifBlank { cloudName } ?: cloudName
                     cloudCourse = snap.getString("courseName")?.ifBlank { cloudCourse } ?: cloudCourse
                     cloudGrade = snap.getString("grade")?.ifBlank { cloudGrade } ?: cloudGrade
                     cloudIssued = snap.getString("issueDateIso")?.ifBlank { cloudIssued } ?: cloudIssued
-                    isRevoked = snap.getBoolean("revoked") == true
+                    isRevoked = snap.getBoolean("revoked") == true ||
+                        snap.getString("certificateStatus").equals("REVOKED", ignoreCase = true)
                     val storedHash = snap.getString("verificationHash")?.trim().orEmpty()
                     val hashConsistent = qrSig.isBlank() || storedHash.isBlank() ||
                         storedHash.equals(qrSig, ignoreCase = true) || ed25519Verified

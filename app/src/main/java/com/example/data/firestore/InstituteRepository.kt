@@ -1106,6 +1106,130 @@ class InstituteRepository(
         }
     }
 
+    // =========================================================================
+    // Registration Number Allocation, Public Verification Projections & 100k+ Indexed Queries
+    // =========================================================================
+
+    suspend fun allocateUnique12DigitRegistrationNumber(
+        studentId: String,
+        actorUid: String
+    ): Result<String> {
+        return com.waqar.institute.registration.StudentRegistrationManager
+            .allocateUnique12DigitRegistrationNumber(
+                db = db,
+                studentId = studentId,
+                allocatedByUid = actorUid
+            )
+    }
+
+    suspend fun syncPublicStudentVerification(
+        student: StudentRecord,
+        instituteName: String = "Waqar Computer Institute",
+        instituteBranch: String = "Main Campus • ISO 9001:2015 Certified"
+    ): Result<Unit> = runCatching {
+        val regNo = student.registrationNumber.trim()
+        if (!com.waqar.institute.registration.StudentRegistrationManager.isValid12DigitRegistrationNumber(regNo)) {
+            return@runCatching
+        }
+        val payload = com.waqar.institute.registration.StudentRegistrationManager
+            .buildPublicStudentVerificationMap(
+                student = student,
+                instituteName = instituteName,
+                instituteBranch = instituteBranch
+            )
+        val writeTask = db.collection("publicStudentVerifications").document(regNo).set(payload)
+        kotlinx.coroutines.withTimeoutOrNull(3_000L) { writeTask.await() }
+    }
+
+    suspend fun syncPublicCertificateVerification(
+        cert: CertificateRecord,
+        studentPhotoUri: String = "",
+        instituteName: String = "Waqar Computer Institute",
+        instituteBranch: String = "Main Campus • ISO 9001:2015 Certified"
+    ): Result<Unit> = runCatching {
+        val certId = cert.serialNo.trim().ifBlank { cert.id.trim() }
+        if (certId.isBlank()) return@runCatching
+        val payload = com.waqar.institute.registration.StudentRegistrationManager
+            .buildPublicCertificateVerificationMap(
+                cert = cert,
+                studentPhotoUri = studentPhotoUri,
+                instituteName = instituteName,
+                instituteBranch = instituteBranch
+            )
+        val writeTask = db.collection("publicCertificateVerifications").document(certId).set(payload)
+        kotlinx.coroutines.withTimeoutOrNull(3_000L) { writeTask.await() }
+    }
+
+    /**
+     * O(1) indexed Firestore lookup for a student by exact 12-digit Registration Number.
+     * Safe for 100,000+ student collections without downloading the entire collection.
+     */
+    suspend fun searchStudentByRegistrationNumber(regNo: String): StudentRecord? {
+        val clean = regNo.trim()
+        if (!com.waqar.institute.registration.StudentRegistrationManager.isValid12DigitRegistrationNumber(clean)) {
+            return null
+        }
+        return runCatching {
+            val snap = db.collection("students")
+                .whereEqualTo("registrationNumber", clean)
+                .limit(1)
+                .get()
+                .await()
+            snap.documents.firstOrNull()?.toObject(StudentRecord::class.java)
+        }.getOrNull()
+    }
+
+    /**
+     * Indexed, bounded Firestore search for 100,000+ students by Registration Number, Phone, or Name prefix.
+     */
+    suspend fun searchStudentsIndexed(query: String, limit: Long = 25L): List<StudentRecord> {
+        val trimmed = query.trim()
+        if (trimmed.isBlank()) return emptyList()
+        val safeLimit = limit.coerceIn(1L, 50L)
+        return runCatching {
+            when {
+                com.waqar.institute.registration.StudentRegistrationManager.isValid12DigitRegistrationNumber(trimmed) -> {
+                    val exact = searchStudentByRegistrationNumber(trimmed)
+                    if (exact != null) listOf(exact) else emptyList()
+                }
+                trimmed.all { it.isDigit() || it == '+' || it == '-' || it == ' ' } && trimmed.count { it.isDigit() } >= 6 -> {
+                    val snap = db.collection("students")
+                        .whereEqualTo("phone", trimmed)
+                        .limit(safeLimit)
+                        .get()
+                        .await()
+                    snap.documents.mapNotNull { it.toObject(StudentRecord::class.java) }
+                }
+                else -> {
+                    val lower = trimmed.lowercase()
+                    val snap = db.collection("students")
+                        .whereGreaterThanOrEqualTo("fullNameLower", lower)
+                        .whereLessThanOrEqualTo("fullNameLower", "$lower\uf8ff")
+                        .limit(safeLimit)
+                        .get()
+                        .await()
+                    snap.documents.mapNotNull { it.toObject(StudentRecord::class.java) }
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    /**
+     * Cursor-based Firestore pagination for Admin Student Management at 100,000+ scale.
+     */
+    suspend fun fetchStudentsPage(
+        pageSize: Long = 25L,
+        lastCreatedAt: com.google.firebase.Timestamp? = null
+    ): List<StudentRecord> = runCatching {
+        var q: Query = db.collection("students")
+            .orderBy("createdAt", Query.Direction.DESCENDING)
+            .limit(pageSize.coerceIn(1L, 100L))
+        if (lastCreatedAt != null) {
+            q = q.startAfter(lastCreatedAt)
+        }
+        q.get().await().documents.mapNotNull { it.toObject(StudentRecord::class.java) }
+    }.getOrDefault(emptyList())
+
     private fun <T> observeCollection(
         collectionName: String,
         clazz: Class<T>,

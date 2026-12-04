@@ -93,9 +93,11 @@ object DocumentExportHelper {
         enrollmentNo: String = "",
         percentage: Int = -1
     ) {
-        val resolvedRoll = enrollmentNo.ifBlank { cert.studentId }.ifBlank { cert.serialNo }
+        val resolvedRoll = cert.registrationNumber.ifBlank { enrollmentNo.ifBlank { cert.studentId } }.ifBlank { cert.serialNo }
         val resolvedPct = if (percentage >= 0) {
             percentage.coerceIn(0, 100)
+        } else if (cert.percentage > 0.0) {
+            cert.percentage.toInt().coerceIn(0, 100)
         } else {
             when (cert.grade.trim().uppercase()) {
                 "A+" -> 95
@@ -106,13 +108,8 @@ object DocumentExportHelper {
                 else -> 80
             }
         }
-        val compactUrl = CertificateQrGenerator.buildCompactScannableUrl(
-            certSerialNo = cert.serialNo,
-            enrollmentNo = resolvedRoll,
-            grade = cert.grade,
-            percentage = resolvedPct,
-            context = context
-        )
+        // Clean, PII-free verification URL pointing directly to the live Firebase Hosting certificate verification route
+        val verificationUrl = CertificateQrGenerator.buildOfficialCertificateVerifyUrl(cert.serialNo.ifBlank { cert.id })
         exportOfficialTemplatePdf(
             context = context,
             studentName = cert.studentName,
@@ -124,7 +121,7 @@ object DocumentExportHelper {
             gradeAndPercentage = "Grade ${cert.grade} ($resolvedPct%)",
             dateOfIssue = cert.issueDateIso.ifBlank { "Verified" },
             studentSignature = cert.studentName,
-            compactScannableUrl = compactUrl
+            compactScannableUrl = verificationUrl
         )
     }
 
@@ -350,16 +347,20 @@ object DocumentExportHelper {
     }
 
     fun exportAndShareStudentsCsv(context: Context, students: List<StudentRecord>) {
-        val header = "EnrollmentNo,FullName,Phone,Email,Course,Batch,Status,TotalFeeINR,PaidFeeINR,AttendancePercent\n"
+        val header = "RegistrationNumber,EnrollmentNo,FullName,Phone,Email,Course,Batch,SemesterSession,EnrollmentDate,Status,DigitalIdStatus,TotalFeeINR,PaidFeeINR,AttendancePercent\n"
         val rows = students.joinToString("\n") { s ->
             listOf(
+                sanitizeCsvField(s.registrationNumber.ifBlank { "PENDING" }),
                 sanitizeCsvField(s.enrollmentNo),
                 sanitizeCsvField(s.fullName, quoteAlways = true),
                 sanitizeCsvField(s.phone),
                 sanitizeCsvField(s.email),
                 sanitizeCsvField(s.courseName, quoteAlways = true),
                 sanitizeCsvField(s.batchName, quoteAlways = true),
+                sanitizeCsvField(s.semesterOrSession.ifBlank { "2026-2027" }),
+                sanitizeCsvField(s.enrollmentDateIso),
                 sanitizeCsvField(s.status),
+                sanitizeCsvField(s.digitalIdStatus),
                 (s.totalFeePaise / 100).toString(),
                 (s.paidFeePaise / 100).toString(),
                 s.attendancePercent.toString()
@@ -373,6 +374,187 @@ object DocumentExportHelper {
             fileName = "WCI_Students_Export_${System.currentTimeMillis()}.csv",
             mimeType = "text/csv"
         ) { out -> out.write(csvContent) }
+    }
+
+    /**
+     * Exports the official SSC (Student Status & Certificate) Register CSV including
+     * 12-digit Registration Numbers, Digital ID validity, and Certificate verification status.
+     */
+    fun exportAndShareSscReportCsv(
+        context: Context,
+        students: List<StudentRecord>,
+        certificates: List<CertificateRecord>
+    ) {
+        val rawCsv = com.waqar.institute.registration.StudentRegistrationManager
+            .buildSscCsvContent(students, certificates)
+        val watermarkedCsv = com.waqar.institute.security.BrahmastraUnifiedWiringOrchestrator
+            .embedForensicExportWatermark(rawCsv, "admin_ssc_export")
+        saveAndShareFile(
+            context = context,
+            fileName = "WCI_SSC_Register_${System.currentTimeMillis()}.csv",
+            mimeType = "text/csv"
+        ) { out -> out.write(watermarkedCsv.toByteArray(Charsets.UTF_8)) }
+    }
+
+    /**
+     * Generates and shares a printable official Digital Student ID Card PDF with
+     * live scannable Verification QR (`.../verify/id/{REGISTRATION_NUMBER}`) and student photo.
+     */
+    fun exportAndShareDigitalIdCardPdf(
+        context: Context,
+        instituteName: String,
+        instituteBranch: String,
+        student: StudentRecord
+    ) {
+        val pdf = PdfDocument()
+        val pageWidth = 595
+        val pageHeight = 420
+        val pageInfo = PdfDocument.PageInfo.Builder(pageWidth, pageHeight, 1).create()
+        val page = pdf.startPage(pageInfo)
+        val canvas = page.canvas
+
+        // Clean white card canvas with professional institute blue header
+        canvas.drawColor(Color.WHITE)
+        val headerPaint = Paint().apply { color = Color.rgb(15, 61, 145) }
+        canvas.drawRect(0f, 0f, pageWidth.toFloat(), 92f, headerPaint)
+        val accentStripPaint = Paint().apply { color = Color.rgb(37, 99, 235) }
+        canvas.drawRect(0f, 92f, pageWidth.toFloat(), 98f, accentStripPaint)
+
+        val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            textSize = 20f
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        }
+        val subPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.rgb(219, 234, 254)
+            textSize = 11.5f
+        }
+        canvas.drawText(instituteName.ifBlank { "Waqar Computer Institute" }, 28f, 44f, titlePaint)
+        canvas.drawText(
+            "OFFICIAL DIGITAL STUDENT IDENTITY CARD • ${instituteBranch.ifBlank { "ISO 9001:2015 Certified" }}",
+            28f,
+            68f,
+            subPaint
+        )
+
+        // Student Photo Box (left column)
+        val photoBoxRect = Rect(28, 122, 148, 258)
+        val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.rgb(203, 213, 225)
+            style = Paint.Style.STROKE
+            strokeWidth = 2f
+        }
+        val bgPhotoPaint = Paint().apply { color = Color.rgb(241, 245, 249) }
+        canvas.drawRect(photoBoxRect, bgPhotoPaint)
+        var drewPhoto = false
+        if (student.photoUri.startsWith("data:image") && student.photoUri.contains(",")) {
+            runCatching {
+                val base64 = student.photoUri.substringAfter(",")
+                val bytes = android.util.Base64.decode(base64, android.util.Base64.DEFAULT)
+                val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                if (bmp != null) {
+                    canvas.drawBitmap(bmp, null, photoBoxRect, Paint(Paint.FILTER_BITMAP_FLAG))
+                    drewPhoto = true
+                }
+            }
+        }
+        if (!drewPhoto) {
+            val initialsPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.rgb(15, 61, 145)
+                textSize = 40f
+                textAlign = Paint.Align.CENTER
+                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            }
+            val initial = student.fullName.trim().take(1).uppercase().ifBlank { "S" }
+            canvas.drawText(initial, photoBoxRect.exactCenterX(), photoBoxRect.exactCenterY() + 14f, initialsPaint)
+        }
+        canvas.drawRect(photoBoxRect, borderPaint)
+
+        // Student Metadata (middle column)
+        val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.rgb(100, 116, 139)
+            textSize = 10f
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        }
+        val valuePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.rgb(15, 23, 42)
+            textSize = 13.5f
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        }
+        val regNoPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.rgb(15, 61, 145)
+            textSize = 15f
+            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+        }
+
+        val regNoDisplay = student.registrationNumber.ifBlank { student.enrollmentNo.ifBlank { student.id } }
+        val effectiveStatus = com.waqar.institute.registration.StudentRegistrationManager.resolveEffectiveStudentIdStatus(student)
+
+        var y = 134f
+        canvas.drawText("STUDENT FULL NAME", 168f, y, labelPaint)
+        canvas.drawText(student.fullName.ifBlank { "Enrolled Student" }, 168f, y + 17f, valuePaint)
+        y += 42f
+        canvas.drawText("12-DIGIT REGISTRATION NUMBER", 168f, y, labelPaint)
+        canvas.drawText(regNoDisplay, 168f, y + 18f, regNoPaint)
+        y += 42f
+        canvas.drawText("COURSE & ACADEMIC SESSION", 168f, y, labelPaint)
+        canvas.drawText("${student.courseName} • ${student.semesterOrSession.ifBlank { "2026-2027" }}", 168f, y + 17f, valuePaint)
+        y += 42f
+        canvas.drawText("ENROLLMENT / VALIDITY", 168f, y, labelPaint)
+        val enrollStr = student.enrollmentDateIso.ifBlank { "Active" }
+        val validStr = student.idCardValidityDateIso.ifBlank { "Valid" }
+        canvas.drawText("Enrolled: $enrollStr  |  Valid Till: $validStr", 168f, y + 17f, valuePaint)
+
+        // Status Badge
+        val badgeColor = when (effectiveStatus) {
+            "ACTIVE STUDENT" -> Color.rgb(22, 163, 74)
+            "SUSPENDED" -> Color.rgb(220, 38, 38)
+            "EXPIRED" -> Color.rgb(217, 119, 6)
+            else -> Color.rgb(100, 116, 139)
+        }
+        val badgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = badgeColor }
+        canvas.drawRoundRect(28f, 276f, 148f, 304f, 8f, 8f, badgePaint)
+        val badgeTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            textSize = 10f
+            textAlign = Paint.Align.CENTER
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        }
+        canvas.drawText(effectiveStatus, 88f, 294f, badgeTextPaint)
+
+        // Live Scannable Verification QR (right column) — ZERO PII inside QR
+        val idTarget = student.registrationNumber.ifBlank { student.id }
+        val verifyUrl = CertificateQrGenerator.buildDigitalIdVerifyUrl(idTarget)
+        runCatching {
+            val qrBmp = CertificateQrGenerator.generateScannableQrBitmap(verifyUrl, sizePx = 280)
+            val qrRect = Rect(435, 122, 565, 252)
+            canvas.drawBitmap(qrBmp, null, qrRect, Paint(Paint.FILTER_BITMAP_FLAG))
+            canvas.drawRect(qrRect, borderPaint)
+        }
+        val qrCaptionPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.rgb(71, 85, 105)
+            textSize = 9.5f
+            textAlign = Paint.Align.CENTER
+        }
+        canvas.drawText("Scan for Live ID Verification", 500f, 268f, qrCaptionPaint)
+
+        // Footer
+        val footerLinePaint = Paint().apply { color = Color.rgb(226, 232, 240); strokeWidth = 1.5f }
+        canvas.drawLine(28f, 358f, pageWidth - 28f, 358f, footerLinePaint)
+        val footerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.rgb(71, 85, 105)
+            textSize = 10f
+        }
+        canvas.drawText("Verify online: $verifyUrl", 28f, 378f, footerPaint)
+        canvas.drawText("Authorized Signatory: Waqar • Waqar Computer Institute", 28f, 396f, footerPaint)
+
+        pdf.finishPage(page)
+        saveAndShareFile(
+            context = context,
+            fileName = "WCI_DigitalID_${regNoDisplay.replace(" ", "_")}.pdf",
+            mimeType = "application/pdf"
+        ) { out -> pdf.writeTo(out) }
+        pdf.close()
     }
 
     fun exportAndShareTextOrJson(

@@ -78,6 +78,41 @@ object CertificateQrGenerator {
     }
 
     /**
+     * Clean query-string Certificate Verification URL (`.../verify?cert_id=<SERIAL_ID>`),
+     * containing ZERO student PII. Used by Admin Dashboard Quick Generate QR & web fallback.
+     */
+    fun buildQueryCertificateVerifyUrl(certSerialNo: String): String {
+        val clean = certSerialNo.trim()
+        return "$VERIFY_BASE_URL?cert_id=${Uri.encode(clean)}"
+    }
+
+    /**
+     * Canonical REST-style Certificate Verification URL (`.../verify/certificate/<CERTIFICATE_ID>`),
+     * containing ZERO student PII. Live record is fetched directly from Firebase.
+     */
+    fun buildOfficialCertificateVerifyUrl(certificateId: String): String {
+        val clean = certificateId.trim()
+        return "$VERIFY_BASE_URL/certificate/${Uri.encode(clean)}"
+    }
+
+    /**
+     * Canonical Digital Student ID Verification URL (`.../verify/id/<REGISTRATION_NUMBER_OR_ID>`),
+     * containing ZERO student PII. Links directly to live active/inactive student verification page.
+     */
+    fun buildDigitalIdVerifyUrl(registrationNumberOrStudentId: String): String {
+        val clean = registrationNumberOrStudentId.trim()
+        return "$VERIFY_BASE_URL/id/${Uri.encode(clean)}"
+    }
+
+    /**
+     * Canonical Student Registration Verification URL (`.../verify/student/<12_DIGIT_REG_NO>`).
+     */
+    fun buildStudentVerifyUrl(registrationNumber: String): String {
+        val clean = registrationNumber.trim()
+        return "$VERIFY_BASE_URL/student/${Uri.encode(clean)}"
+    }
+
+    /**
      * Encodes the verification URL into a real ISO/IEC 18004 QR Code [Bitmap] that is scannable
      * by Google Lens, Android/iOS Camera apps, and any standard QR scanner.
      */

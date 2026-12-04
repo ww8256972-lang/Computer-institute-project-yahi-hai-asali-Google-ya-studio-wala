@@ -33,6 +33,10 @@ object AppDrawer {
     const val TITLE_TALLY_SIMULATOR: String = "Tally Practice Simulator"
     const val SHORT_LABEL_TALLY_SIMULATOR: String = "Tally Lab"
 
+    const val ROUTE_REGISTRATION_VERIFICATION: String = "M30_REGISTRATION_VERIFICATION"
+    const val TITLE_REGISTRATION_VERIFICATION: String = "Student Registration & Verification"
+    const val SHORT_LABEL_REGISTRATION_VERIFICATION: String = "Reg & Verify"
+
     const val ROUTE_TERMS_AND_CONDITIONS: String = "M29_TERMS_AND_CONDITIONS"
     const val TITLE_TERMS_AND_CONDITIONS: String = "Terms & Conditions"
     const val SHORT_LABEL_TERMS_AND_CONDITIONS: String = "Terms"
@@ -75,6 +79,16 @@ object AppDrawer {
         icon = Icons.Default.AccountBalance,
         accentStart = WciColors.ScannerTeal,
         accentEnd = WciColors.SuccessNeon
+    )
+
+    val registrationVerificationDestination: ModuleDestination = ModuleDestination(
+        routeId = ROUTE_REGISTRATION_VERIFICATION,
+        title = TITLE_REGISTRATION_VERIFICATION,
+        shortLabel = SHORT_LABEL_REGISTRATION_VERIFICATION,
+        category = "Verification",
+        icon = Icons.Default.VerifiedUser,
+        accentStart = WciColors.Info,
+        accentEnd = WciColors.PurpleVibrant
     )
 
     val termsAndConditionsDestination: ModuleDestination = ModuleDestination(

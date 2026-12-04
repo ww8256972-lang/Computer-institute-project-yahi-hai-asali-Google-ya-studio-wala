@@ -187,6 +187,7 @@ data class PortalCredential(
 data class StudentRecord(
     val id: String = "",
     val enrollmentNo: String = "",
+    val registrationNumber: String = "",
     val fullName: String = "",
     val email: String = "",
     val phone: String = "",
@@ -202,32 +203,49 @@ data class StudentRecord(
     val attendancePercent: Int = 100,
     val photoUri: String = "",
     val attachmentName: String = "",
+    val enrollmentDateIso: String = "",
+    val completionDateIso: String = "",
+    val semesterOrSession: String = "2026-2027",
+    val digitalIdStatus: String = "ACTIVE",
+    val idCardValidityDateIso: String = "",
     val ownerUid: String = "",
     val createdAt: Timestamp = Timestamp.now()
 ) {
     val dueFeePaise: Long get() = (totalFeePaise - paidFeePaise).coerceAtLeast(0L)
 
-    fun toMap(): Map<String, Any> = mapOf(
-        "id" to id,
-        "enrollmentNo" to enrollmentNo,
-        "fullName" to fullName,
-        "email" to email,
-        "phone" to phone,
-        "guardianName" to guardianName,
-        "guardianPhone" to guardianPhone,
-        "courseId" to courseId,
-        "courseName" to courseName,
-        "batchId" to batchId,
-        "batchName" to batchName,
-        "status" to status,
-        "totalFeePaise" to totalFeePaise,
-        "paidFeePaise" to paidFeePaise,
-        "attendancePercent" to attendancePercent,
-        "photoUri" to photoUri,
-        "attachmentName" to attachmentName,
-        "ownerUid" to ownerUid,
-        "createdAt" to createdAt
-    )
+    fun toMap(): Map<String, Any> {
+        val map = mutableMapOf<String, Any>(
+            "id" to id,
+            "enrollmentNo" to enrollmentNo,
+            "fullName" to fullName,
+            "fullNameLower" to fullName.trim().lowercase(),
+            "email" to email,
+            "phone" to phone,
+            "guardianName" to guardianName,
+            "guardianPhone" to guardianPhone,
+            "courseId" to courseId,
+            "courseName" to courseName,
+            "batchId" to batchId,
+            "batchName" to batchName,
+            "status" to status,
+            "totalFeePaise" to totalFeePaise,
+            "paidFeePaise" to paidFeePaise,
+            "attendancePercent" to attendancePercent,
+            "photoUri" to photoUri,
+            "attachmentName" to attachmentName,
+            "enrollmentDateIso" to enrollmentDateIso,
+            "completionDateIso" to completionDateIso,
+            "semesterOrSession" to semesterOrSession,
+            "digitalIdStatus" to digitalIdStatus,
+            "idCardValidityDateIso" to idCardValidityDateIso,
+            "ownerUid" to ownerUid,
+            "createdAt" to createdAt
+        )
+        if (registrationNumber.isNotBlank()) {
+            map["registrationNumber"] = registrationNumber.trim()
+        }
+        return map
+    }
 }
 
 data class AdmissionEnquiry(
@@ -570,30 +588,51 @@ data class CertificateRecord(
     val id: String = "",
     val serialNo: String = "",
     val certType: String = "DIPLOMA",
+    val registrationNumber: String = "",
+    val certificateTitle: String = "",
     val studentId: String = "",
     val studentName: String = "",
+    val photoUri: String = "",
     val courseName: String = "",
     val grade: String = "A+",
+    val marksObtained: Int = 0,
+    val totalMarks: Int = 100,
+    val percentage: Double = 0.0,
     val issueDateIso: String = "",
+    val validityDateIso: String = "",
+    val certificateStatus: String = "VERIFIED",
     val verificationHash: String = "",
     val revoked: Boolean = false,
     val ownerUid: String = "",
     val createdAt: Timestamp = Timestamp.now()
 ) {
-    fun toMap(): Map<String, Any> = mapOf(
-        "id" to id,
-        "serialNo" to serialNo,
-        "certType" to certType,
-        "studentId" to studentId,
-        "studentName" to studentName,
-        "courseName" to courseName,
-        "grade" to grade,
-        "issueDateIso" to issueDateIso,
-        "verificationHash" to verificationHash,
-        "revoked" to revoked,
-        "ownerUid" to ownerUid,
-        "createdAt" to createdAt
-    )
+    fun toMap(): Map<String, Any> {
+        val map = mutableMapOf<String, Any>(
+            "id" to id,
+            "serialNo" to serialNo,
+            "certType" to certType,
+            "certificateTitle" to certificateTitle,
+            "studentId" to studentId,
+            "studentName" to studentName,
+            "photoUri" to photoUri,
+            "courseName" to courseName,
+            "grade" to grade,
+            "marksObtained" to marksObtained,
+            "totalMarks" to totalMarks,
+            "percentage" to percentage,
+            "issueDateIso" to issueDateIso,
+            "validityDateIso" to validityDateIso,
+            "certificateStatus" to if (revoked) "REVOKED" else certificateStatus,
+            "verificationHash" to verificationHash,
+            "revoked" to revoked,
+            "ownerUid" to ownerUid,
+            "createdAt" to createdAt
+        )
+        if (registrationNumber.isNotBlank()) {
+            map["registrationNumber"] = registrationNumber.trim()
+        }
+        return map
+    }
 }
 
 data class StaffMember(

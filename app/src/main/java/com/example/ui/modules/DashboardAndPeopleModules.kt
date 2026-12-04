@@ -168,8 +168,15 @@ fun AdminDashboardModule(
     val isStudent = activeRole == PortalRole.STUDENT
     val isParent = activeRole == PortalRole.PARENT
     val context = LocalContext.current
+    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
     var showExamInstructionsModal by remember { mutableStateOf(false) }
     var selectedChildIdx by remember { mutableIntStateOf(0) }
+    var selectedDashboardCertSerial by remember(state.certificates) {
+        mutableStateOf(state.certificates.firstOrNull()?.serialNo.orEmpty())
+    }
+    var dashboardQrUrl by remember { mutableStateOf<String?>(null) }
+    var dashboardQrAltUrl by remember { mutableStateOf("") }
+    var dashboardQrSubtitle by remember { mutableStateOf("") }
     val selectedParentChild = remember(state.students, selectedChildIdx) {
         state.students.getOrNull(selectedChildIdx) ?: state.students.firstOrNull()
     }
@@ -834,6 +841,163 @@ fun AdminDashboardModule(
                         testTag = "quick_add_parent_tile"
                     )
                 }
+                Spacer(modifier = Modifier.height(12.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    ClayActionTile(
+                        title = "Reg & Verify Hub",
+                        subtitle = "12-Digit IDs & Live QR",
+                        icon = Icons.Default.VerifiedUser,
+                        accentColor = WciColors.Info,
+                        onClick = { onNavigateToModule(com.waqar.institute.navigation.AppDrawer.ROUTE_REGISTRATION_VERIFICATION) },
+                        modifier = Modifier.weight(1f),
+                        testTag = "quick_reg_verify_tile"
+                    )
+                    ClayActionTile(
+                        title = "SSC Export",
+                        subtitle = "Students & Certs CSV",
+                        icon = Icons.Default.Download,
+                        accentColor = WciColors.Success,
+                        onClick = {
+                            DocumentExportHelper.exportAndShareSscReportCsv(
+                                context = context,
+                                students = state.students,
+                                certificates = state.certificates
+                            )
+                        },
+                        modifier = Modifier.weight(1f),
+                        testTag = "quick_ssc_export_tile"
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
+                // Admin Dashboard Live Certificate QR Generator & SSC Export Console
+                GlassCard(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("admin_dashboard_qr_console_card"),
+                    glowColor = WciColors.Info,
+                    strongSurface = true
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Certificate QR & SSC Export Console",
+                                style = MaterialTheme.typography.titleSmall.copy(
+                                    color = WciColors.textPrimary,
+                                    fontWeight = FontWeight.ExtraBold
+                                )
+                            )
+                            Text(
+                                text = "Select a Certificate Serial ID to generate its live verification portal QR link",
+                                style = MaterialTheme.typography.bodySmall.copy(color = WciColors.textSecondary)
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.Default.QrCode2,
+                            contentDescription = "Certificate QR",
+                            tint = WciColors.Info,
+                            modifier = Modifier.size(26.dp)
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    if (state.certificates.isNotEmpty()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            state.certificates.take(12).forEach { cert ->
+                                val isSel = selectedDashboardCertSerial.equals(cert.serialNo, ignoreCase = true)
+                                LiquidPill(
+                                    text = "${cert.serialNo} • ${cert.studentName.substringBefore(" ")}",
+                                    selected = isSel,
+                                    icon = Icons.Default.WorkspacePremium,
+                                    onClick = { selectedDashboardCertSerial = cert.serialNo },
+                                    testTag = "dashboard_cert_chip_${cert.serialNo}"
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(8.dp))
+                    }
+
+                    OutlinedTextField(
+                        value = selectedDashboardCertSerial,
+                        onValueChange = { selectedDashboardCertSerial = it },
+                        label = { Text("Selected Certificate Serial ID") },
+                        placeholder = { Text("e.g. WCI-CERT-2026-12345") },
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("admin_dashboard_cert_serial_input")
+                    )
+
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Button(
+                            onClick = {
+                                val serial = selectedDashboardCertSerial.trim()
+                                    .ifBlank { state.certificates.firstOrNull()?.serialNo.orEmpty() }
+                                if (serial.isBlank()) {
+                                    viewModel.postMessage("Select or enter a Certificate Serial ID first.")
+                                } else {
+                                    val matched = state.certificates.firstOrNull {
+                                        it.serialNo.equals(serial, ignoreCase = true)
+                                    }
+                                    val queryUrl = com.waqar.institute.certificate.CertificateQrGenerator
+                                        .buildQueryCertificateVerifyUrl(serial)
+                                    val routeUrl = com.waqar.institute.certificate.CertificateQrGenerator
+                                        .buildOfficialCertificateVerifyUrl(serial)
+                                    dashboardQrSubtitle = if (matched != null) {
+                                        "${matched.serialNo} • ${matched.studentName} (${matched.courseName})"
+                                    } else {
+                                        "Serial ID: $serial"
+                                    }
+                                    dashboardQrUrl = queryUrl
+                                    dashboardQrAltUrl = routeUrl
+                                }
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("admin_dashboard_generate_qr_button"),
+                            colors = ButtonDefaults.buttonColors(containerColor = WciColors.Info)
+                        ) {
+                            Icon(Icons.Default.QrCode2, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Generate QR", maxLines = 1)
+                        }
+                        Button(
+                            onClick = {
+                                DocumentExportHelper.exportAndShareSscReportCsv(
+                                    context = context,
+                                    students = state.students,
+                                    certificates = state.certificates
+                                )
+                            },
+                            enabled = true,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("admin_dashboard_ssc_export_button"),
+                            colors = ButtonDefaults.buttonColors(containerColor = WciColors.Success)
+                        ) {
+                            Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("SSC Export", maxLines = 1)
+                        }
+                    }
+                }
             } else if (isTeacher) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -1128,6 +1292,25 @@ fun AdminDashboardModule(
             }
         )
     }
+
+    if (dashboardQrUrl != null) {
+        com.waqar.institute.registration.VerificationQrModalDialog(
+            title = "Certificate Verification QR",
+            subtitle = dashboardQrSubtitle,
+            primaryUrl = dashboardQrUrl!!,
+            alternateUrl = dashboardQrAltUrl,
+            onCopy = { url ->
+                clipboard.setText(androidx.compose.ui.text.AnnotatedString(url))
+                viewModel.postMessage("Copied Verification URL: $url")
+            },
+            onOpenBrowser = { url ->
+                runCatching {
+                    context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse(url)))
+                }
+            },
+            onDismiss = { dashboardQrUrl = null }
+        )
+    }
 }
 
 // ============================================================================
@@ -1140,6 +1323,7 @@ fun StudentsModuleScreen(
     viewModel: InstituteViewModel
 ) {
     val context = LocalContext.current
+    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
     val palette = LocalRolePalette.current
     var searchQuery by remember { mutableStateOf("") }
     var statusFilter by remember { mutableStateOf("ALL") }
@@ -1152,6 +1336,7 @@ fun StudentsModuleScreen(
         state.students.filter { s ->
             val matchesStatus = statusFilter == "ALL" || s.status == statusFilter
             val matchesQuery = searchQuery.isBlank() ||
+                s.registrationNumber.contains(searchQuery, ignoreCase = true) ||
                 s.fullName.contains(searchQuery, ignoreCase = true) ||
                 s.enrollmentNo.contains(searchQuery, ignoreCase = true) ||
                 s.phone.contains(searchQuery, ignoreCase = true) ||
@@ -1188,12 +1373,13 @@ fun StudentsModuleScreen(
                 if (canManageStudents) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         LiquidPill(
-                            text = "Export CSV",
-                            selected = false,
+                            text = "SSC Export",
+                            selected = true,
                             icon = Icons.Default.Download,
                             onClick = {
-                                DocumentExportHelper.exportAndShareStudentsCsv(context, state.students)
-                            }
+                                DocumentExportHelper.exportAndShareSscReportCsv(context, state.students, state.certificates)
+                            },
+                            testTag = "students_ssc_export_button"
                         )
                         ShimmerButton(
                             text = "+ Admission",
@@ -1217,7 +1403,7 @@ fun StudentsModuleScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("student_search_input"),
-                    placeholder = { Text("Search by name, enrollment no, phone, or course...") },
+                    placeholder = { Text("Search by 12-digit Reg No, name, roll no, phone, or course...") },
                     leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = palette.start) },
                     singleLine = true,
                     shape = RoundedCornerShape(WciRadius.md)
@@ -1292,6 +1478,33 @@ fun StudentsModuleScreen(
                                         color = WciColors.textSecondary
                                     )
                                 )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    modifier = Modifier.padding(top = 2.dp)
+                                ) {
+                                    Text(
+                                        text = "Reg No: ${student.registrationNumber.ifBlank { "Pending Assignment" }}",
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontFamily = JetBrainsMono,
+                                            color = if (student.registrationNumber.isNotBlank()) WciColors.infoColor else WciColors.warningColor,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    )
+                                    if (student.registrationNumber.isNotBlank()) {
+                                        Icon(
+                                            imageVector = Icons.Default.ContentCopy,
+                                            contentDescription = "Copy Registration Number",
+                                            tint = WciColors.infoColor,
+                                            modifier = Modifier
+                                                .size(14.dp)
+                                                .clickable {
+                                                    clipboard.setText(androidx.compose.ui.text.AnnotatedString(student.registrationNumber))
+                                                    viewModel.postMessage("Copied Reg No: ${student.registrationNumber}")
+                                                }
+                                        )
+                                    }
+                                }
                                 Text(
                                     text = "Batch: ${student.batchName.ifBlank { "Unassigned" }} • Phone: ${student.phone}",
                                     style = MaterialTheme.typography.bodySmall.copy(color = WciColors.textMuted)
@@ -1526,6 +1739,30 @@ private fun EnrollStudentDialog(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+                // Automatic 12-Digit Permanent Registration Number Column Notice
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(WciColors.Info.copy(alpha = 0.12f))
+                        .border(1.dp, WciColors.Info.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
+                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                ) {
+                    Column {
+                        Text(
+                            text = "REGISTRATION NUMBER (AUTO-GENERATED)",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontFamily = JetBrainsMono,
+                                color = WciColors.Info,
+                                fontWeight = FontWeight.Bold
+                            )
+                        )
+                        Text(
+                            text = "A unique, permanent 12-digit Registration Number will be allocated automatically via Firestore Transaction when you save.",
+                            style = MaterialTheme.typography.bodySmall.copy(color = WciColors.textSecondary)
+                        )
+                    }
+                }
                 // Student Photo & Document Attachment Row
                 GlassCard(
                     modifier = Modifier.fillMaxWidth(),
@@ -1742,6 +1979,13 @@ private fun Student360DetailDialog(
     var aadhaarConfirmation by remember(student.id) { mutableStateOf<String?>(null) }
     var aadhaarError by remember(student.id) { mutableStateOf<String?>(null) }
 
+    val dialogContext = LocalContext.current
+    val dialogClipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+    val idVerifyUrl = com.waqar.institute.certificate.CertificateQrGenerator
+        .buildDigitalIdVerifyUrl(student.registrationNumber.ifBlank { student.id })
+    val effectiveIdStatus = com.waqar.institute.registration.StudentRegistrationManager
+        .resolveEffectiveStudentIdStatus(student)
+
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = WciColors.elevatedSurface,
@@ -1765,12 +2009,58 @@ private fun Student360DetailDialog(
                         size = 76.dp
                     )
                     QrMatrixBadge(
-                        payload = "WCI-STUDENT:${student.enrollmentNo}:${student.id}",
+                        payload = idVerifyUrl,
                         modifier = Modifier.size(84.dp)
                     )
                 }
                 Text(student.fullName, style = MaterialTheme.typography.headlineMedium.copy(color = WciColors.textPrimary))
-                Text("${student.courseName} • ${student.batchName}", style = MaterialTheme.typography.bodySmall.copy(color = WciColors.Info))
+                if (student.registrationNumber.isNotBlank()) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(WciColors.Info.copy(alpha = 0.14f))
+                            .clickable {
+                                dialogClipboard.setText(androidx.compose.ui.text.AnnotatedString(student.registrationNumber))
+                            }
+                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                    ) {
+                        Text(
+                            text = "Reg No: ${student.registrationNumber}",
+                            style = MaterialTheme.typography.bodyMedium.copy(
+                                fontFamily = JetBrainsMono,
+                                color = WciColors.Info,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                        )
+                        Icon(
+                            imageVector = Icons.Default.ContentCopy,
+                            contentDescription = "Copy Registration Number",
+                            tint = WciColors.Info,
+                            modifier = Modifier.size(15.dp)
+                        )
+                    }
+                }
+                Text(
+                    text = "${student.courseName} • ${student.batchName} • $effectiveIdStatus",
+                    style = MaterialTheme.typography.bodySmall.copy(color = WciColors.Info)
+                )
+                OutlinedButton(
+                    onClick = {
+                        DocumentExportHelper.exportAndShareDigitalIdCardPdf(
+                            context = dialogContext,
+                            instituteName = "Waqar Computer Institute",
+                            instituteBranch = "Main Campus • ISO 9001:2015 Certified",
+                            student = student
+                        )
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Default.Badge, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Download Digital Student ID Card (PDF)")
+                }
                 Text(
                     "Phone: ${student.phone} | Guardian: ${student.guardianName.ifBlank { "N/A" }} (${student.guardianPhone})",
                     style = MaterialTheme.typography.bodySmall.copy(color = WciColors.textSecondary)

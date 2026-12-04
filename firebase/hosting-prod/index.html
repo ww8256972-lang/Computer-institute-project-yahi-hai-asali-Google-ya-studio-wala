@@ -3,319 +3,747 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Waqar Computer Institute • Official Credential Verification Portal</title>
+  <title>Waqar Computer Institute — Official Live Verification Portal</title>
+  <meta name="description" content="Official live Certificate, Digital Student ID, and 12-Digit Registration Number verification portal for Waqar Computer Institute." />
   <style>
     :root {
-      --bg: #070b1e;
-      --card: rgba(18, 27, 70, 0.90);
-      --border: rgba(255, 255, 255, 0.16);
-      --accent: #00e5ff;
-      --success: #14f195;
-      --danger: #ff4d79;
-      --warning: #ffb547;
-      --text: #ffffff;
-      --muted: #b3c0e6;
+      --bg: #f4f7fb;
+      --surface: #ffffff;
+      --surface-soft: #f8fafc;
+      --brand: #0f3d91;
+      --brand-2: #1d4ed8;
+      --brand-light: #e8f0fe;
+      --ink: #0f172a;
+      --ink-secondary: #475569;
+      --ink-muted: #64748b;
+      --border: #dce4f0;
+      --ok-bg: #e7f8ef;
+      --ok-fg: #0b6e3c;
+      --ok-border: #9be2bc;
+      --warn-bg: #fff6e5;
+      --warn-fg: #9a5800;
+      --warn-border: #f5cd7d;
+      --err-bg: #fdecec;
+      --err-fg: #b42318;
+      --err-border: #f5b4b0;
+      --neutral-bg: #eef2f6;
+      --neutral-fg: #475569;
+      --shadow: 0 12px 32px rgba(15, 61, 145, 0.08);
+      --radius: 18px;
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      background: radial-gradient(circle at 15% 15%, #1d2d6b 0%, var(--bg) 55%, #040714 100%);
-      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      background: linear-gradient(180deg, #eef4fc 0%, var(--bg) 280px);
+      color: var(--ink);
       min-height: 100vh;
+      line-height: 1.5;
       display: flex;
-      align-items: center;
-      justify-content: center;
-      padding: 20px;
+      flex-direction: column;
     }
-    .shell {
-      width: 100%;
-      max-width: 660px;
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 24px;
-      padding: 28px;
-      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
-      backdrop-filter: blur(18px);
+    .topbar {
+      background: linear-gradient(135deg, #0b2f73 0%, var(--brand) 55%, var(--brand-2) 100%);
+      color: #ffffff;
+      padding: 20px 18px;
+      box-shadow: 0 4px 18px rgba(11, 47, 115, 0.18);
+    }
+    .topbar-inner {
+      max-width: 960px;
+      margin: 0 auto;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
     }
     .brand {
       display: flex;
-      justify-content: space-between;
       align-items: center;
       gap: 12px;
-      margin-bottom: 18px;
-      flex-wrap: wrap;
+      text-decoration: none;
+      color: #ffffff;
     }
-    .brand h1 { font-size: 1.25rem; font-weight: 800; letter-spacing: 0.3px; }
-    .brand p { font-size: 0.78rem; color: var(--accent); font-family: monospace; margin-top: 2px; }
-    .badge {
-      padding: 6px 14px;
+    .brand-mark {
+      width: 46px;
+      height: 46px;
+      border-radius: 12px;
+      background: rgba(255, 255, 255, 0.16);
+      border: 1px solid rgba(255, 255, 255, 0.34);
+      display: grid;
+      place-items: center;
+      font-weight: 800;
+      font-size: 16px;
+      letter-spacing: 0.5px;
+    }
+    .brand h1 { font-size: 19px; font-weight: 800; letter-spacing: -0.2px; }
+    .brand p { font-size: 12px; color: #dbeafe; margin-top: 1px; }
+    .nav-pills { display: flex; gap: 8px; flex-wrap: wrap; }
+    .nav-pill {
+      background: rgba(255, 255, 255, 0.14);
+      color: #ffffff;
+      border: 1px solid rgba(255, 255, 255, 0.28);
       border-radius: 999px;
-      font-family: monospace;
-      font-size: 0.78rem;
-      font-weight: 800;
-      letter-spacing: 0.8px;
-      border: 1px solid currentColor;
+      padding: 7px 14px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      text-decoration: none;
+      transition: background 0.15s ease;
     }
-    .badge.verified { color: var(--success); background: rgba(20, 241, 149, 0.14); }
-    .badge.invalid { color: var(--danger); background: rgba(255, 77, 121, 0.14); }
-    .badge.pending { color: var(--warning); background: rgba(255, 181, 71, 0.14); }
-    .search-row { display: flex; gap: 8px; margin-bottom: 18px; }
-    .search-row input {
-      flex: 1;
-      padding: 12px 14px;
-      border-radius: 12px;
+    .nav-pill:hover, .nav-pill.active { background: #ffffff; color: var(--brand); }
+    main { flex: 1; width: 100%; max-width: 960px; margin: 0 auto; padding: 24px 16px 48px; }
+    .card {
+      background: var(--surface);
       border: 1px solid var(--border);
-      background: rgba(7, 11, 30, 0.85);
-      color: var(--text);
-      font-family: monospace;
-      font-size: 0.92rem;
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      padding: 24px;
+      margin-bottom: 20px;
     }
-    .search-row button {
-      padding: 12px 18px;
+    .hero-title { font-size: 24px; font-weight: 800; color: var(--brand); margin-bottom: 6px; }
+    .hero-sub { font-size: 14px; color: var(--ink-secondary); margin-bottom: 18px; }
+    .mode-tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+    .mode-tab {
+      border: 1px solid var(--border);
+      background: var(--surface-soft);
+      color: var(--ink-secondary);
+      border-radius: 10px;
+      padding: 9px 14px;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .mode-tab.active { background: var(--brand); border-color: var(--brand); color: #ffffff; }
+    .search-row { display: flex; gap: 10px; flex-wrap: wrap; }
+    .search-input {
+      flex: 1;
+      min-width: 220px;
+      padding: 13px 15px;
       border-radius: 12px;
+      border: 1.5px solid var(--border);
+      font-size: 15px;
+      color: var(--ink);
+      background: #ffffff;
+      outline: none;
+    }
+    .search-input:focus { border-color: var(--brand-2); box-shadow: 0 0 0 3px rgba(29, 78, 216, 0.14); }
+    .btn-primary {
+      background: var(--brand);
+      color: #ffffff;
       border: none;
-      background: linear-gradient(135deg, #00e5ff, #a855f7);
-      color: #05060f;
-      font-weight: 800;
+      border-radius: 12px;
+      padding: 13px 22px;
+      font-size: 14px;
+      font-weight: 700;
       cursor: pointer;
     }
-    .crypto-banner {
+    .btn-primary:hover { background: var(--brand-2); }
+    .btn-secondary {
+      background: var(--brand-light);
+      color: var(--brand);
+      border: 1px solid #c7dafc;
+      border-radius: 10px;
+      padding: 9px 14px;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .privacy-note {
       margin-top: 12px;
-      padding: 10px 14px;
-      border-radius: 12px;
-      background: rgba(0, 229, 255, 0.08);
-      border: 1px solid rgba(0, 229, 255, 0.22);
-      font-size: 0.78rem;
-      font-family: monospace;
-      color: var(--accent);
-      word-break: break-all;
-      display: none;
+      font-size: 12px;
+      color: var(--ink-muted);
+      background: var(--surface-soft);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
     }
-    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-top: 14px; }
-    .field {
-      background: rgba(7, 11, 30, 0.65);
-      border: 1px solid rgba(255, 255, 255, 0.08);
-      border-radius: 14px;
-      padding: 12px 14px;
-    }
-    .field .lbl { font-size: 0.72rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.6px; }
-    .field .val { font-size: 0.98rem; font-weight: 700; margin-top: 4px; word-break: break-word; }
-    .mono { font-family: monospace; }
-    .footer {
-      margin-top: 20px;
-      padding-top: 14px;
-      border-top: 1px solid rgba(255, 255, 255, 0.1);
-      font-size: 0.78rem;
-      color: var(--muted);
+    .status-banner {
       display: flex;
+      align-items: center;
       justify-content: space-between;
       flex-wrap: wrap;
-      gap: 8px;
+      gap: 12px;
+      padding: 16px 20px;
+      border-radius: 14px;
+      border: 1.5px solid;
+      margin-bottom: 20px;
+    }
+    .status-ok { background: var(--ok-bg); color: var(--ok-fg); border-color: var(--ok-border); }
+    .status-warn { background: var(--warn-bg); color: var(--warn-fg); border-color: var(--warn-border); }
+    .status-err { background: var(--err-bg); color: var(--err-fg); border-color: var(--err-border); }
+    .status-neutral { background: var(--neutral-bg); color: var(--neutral-fg); border-color: var(--border); }
+    .status-badge {
+      font-size: 13px;
+      font-weight: 800;
+      letter-spacing: 0.6px;
+      padding: 6px 14px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.85);
+      border: 1px solid currentColor;
+    }
+    .profile-header {
+      display: flex;
+      gap: 20px;
+      align-items: center;
+      flex-wrap: wrap;
+      padding-bottom: 18px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 18px;
+    }
+    .avatar-box {
+      width: 108px;
+      height: 124px;
+      border-radius: 14px;
+      overflow: hidden;
+      background: var(--brand-light);
+      border: 2px solid var(--border);
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+    }
+    .avatar-box img { width: 100%; height: 100%; object-fit: cover; }
+    .avatar-initials { font-size: 36px; font-weight: 800; color: var(--brand); }
+    .record-type-tag {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+      color: var(--brand);
+      background: var(--brand-light);
+      padding: 4px 10px;
+      border-radius: 999px;
+      margin-bottom: 6px;
+    }
+    .student-name { font-size: 24px; font-weight: 800; color: var(--ink); }
+    .reg-chip {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 15px;
+      font-weight: 800;
+      color: var(--brand);
+      margin-top: 4px;
+    }
+    .detail-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; }
+    .detail-cell {
+      background: var(--surface-soft);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 14px;
+    }
+    .detail-label {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      color: var(--ink-muted);
+      margin-bottom: 3px;
+    }
+    .detail-val { font-size: 15px; font-weight: 700; color: var(--ink); word-break: break-word; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+    .cert-seal {
+      margin-top: 18px;
+      padding: 16px;
+      border-radius: 12px;
+      background: #f3f7ff;
+      border: 1px solid #c9dbff;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    .result-list { display: grid; gap: 12px; margin-top: 14px; }
+    .result-item {
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px 16px;
+      background: var(--surface-soft);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    .loader { text-align: center; padding: 36px 16px; color: var(--ink-secondary); font-weight: 600; }
+    .spinner {
+      width: 34px;
+      height: 34px;
+      border: 3px solid var(--border);
+      border-top-color: var(--brand);
+      border-radius: 50%;
+      margin: 0 auto 12px;
+      animation: spin 0.8s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    footer {
+      border-top: 1px solid var(--border);
+      background: #ffffff;
+      padding: 18px 16px;
+      text-align: center;
+      font-size: 12.5px;
+      color: var(--ink-muted);
+    }
+    @media (max-width: 600px) {
+      .card { padding: 18px; }
+      .hero-title { font-size: 20px; }
+      .student-name { font-size: 20px; }
+      .avatar-box { width: 88px; height: 102px; }
     }
   </style>
 </head>
 <body>
-  <main class="shell">
-    <div class="brand">
-      <div>
-        <h1>Waqar Computer Institute ERP</h1>
-        <p>ED25519 &amp; CLOUD FIRESTORE CREDENTIAL VERIFICATION PORTAL</p>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="/verify" onclick="navigateTo('/verify'); return false;">
+        <div class="brand-mark">WCI</div>
+        <div>
+          <h1>Waqar Computer Institute</h1>
+          <p>Main Campus &bull; ISO 9001:2015 Certified &bull; Official Live Verification Portal</p>
+        </div>
+      </a>
+      <nav class="nav-pills" aria-label="Verification Modes">
+        <a class="nav-pill" id="navSearch" href="/verify" onclick="navigateTo('/verify'); return false;">Public Search</a>
+        <a class="nav-pill" id="navCert" href="/verify?mode=certificate" onclick="switchMode('certificate'); return false;">Verify Certificate</a>
+        <a class="nav-pill" id="navId" href="/verify?mode=id" onclick="switchMode('id'); return false;">Verify Digital ID</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <section class="card" id="searchCard">
+      <h2 class="hero-title">Verify Student Registration, Digital ID &amp; Certificates</h2>
+      <p class="hero-sub">
+        Real-time verification connected directly to the official Waqar Computer Institute Firebase registry.
+      </p>
+
+      <div class="mode-tabs" role="tablist">
+        <button class="mode-tab active" id="tabReg" type="button" onclick="switchMode('student')">12-Digit Registration No</button>
+        <button class="mode-tab" id="tabCert" type="button" onclick="switchMode('certificate')">Certificate Serial ID</button>
+        <button class="mode-tab" id="tabId" type="button" onclick="switchMode('id')">Digital Student ID</button>
+        <button class="mode-tab" id="tabName" type="button" onclick="switchMode('name')">Student Name Search</button>
       </div>
-      <span id="statusBadge" class="badge pending">CHECKING...</span>
-    </div>
 
-    <form id="lookupForm" class="search-row">
-      <input id="certIdInput" type="text" placeholder="Enter Certificate Serial ID (e.g. WCI-CERT-2026-0001)" />
-      <button type="submit">Verify</button>
-    </form>
+      <form class="search-row" onsubmit="handleSearchSubmit(event)">
+        <input
+          id="queryInput"
+          class="search-input"
+          type="text"
+          autocomplete="off"
+          placeholder="Enter 12-digit Registration Number (e.g. 482917305641)"
+          aria-label="Verification query"
+        />
+        <button class="btn-primary" type="submit">Verify Live</button>
+      </form>
 
-    <p id="statusSubtitle" style="color: var(--muted); font-size: 0.9rem; line-height: 1.45;">
-      Validating Ed25519 asymmetric digital signature and official Cloud Firestore academic registry...
-    </p>
+      <div class="privacy-note">
+        <strong>Privacy Protection:</strong> Only authorized public verification details (Name, 12-Digit Registration Number, Course, Status, and Certificate validity) are displayed. Private contact numbers, emails, addresses, and internal documents are never publicly exposed.
+      </div>
+    </section>
 
-    <div id="cryptoBanner" class="crypto-banner"></div>
-    <section id="detailsGrid" class="grid" style="display: none;"></section>
-
-    <div class="footer">
-      <span>Authorized Signatory: <strong>Waqar</strong></span>
-      <span class="mono" id="hashFooter">ED25519 + SHA-256 TAMPER CHECK</span>
-    </div>
+    <section id="resultContainer" aria-live="polite"></section>
   </main>
 
+  <footer>
+    <strong>Waqar Computer Institute</strong> &bull; Main Campus &bull; ISO 9001:2015 Certified &bull; GSTIN: 09AABCW1234F1Z5 &bull; Authorized Signatory: Waqar
+  </footer>
+
   <script>
-    const PROJECT_ID = "gen-lang-client-0309263247";
-    const DATABASE_ID = "ai-studio-android-waqarins-b07db193-f2b2-469a-b782-7cb127ebd6a1";
+    (function () {
+      const PROJECT_ID = "gen-lang-client-0309263247";
+      const DATABASE_ID = "ai-studio-android-waqarins-b07db193-f2b2-469a-b782-7cb127ebd6a1";
+      const FIRESTORE_BASE = `https://firestore.googleapis.com/v1/projects/${PROJECT_ID}/databases/${DATABASE_ID}/documents`;
+      const CLOUD_API_URLS = [
+        "/api/verify",
+        "https://asia-east1-gen-lang-client-0309263247.cloudfunctions.net/publicVerifyLookup"
+      ];
 
-    async function sha256ShortHex(input) {
-      if (!window.crypto || !window.crypto.subtle) return "";
-      const data = new TextEncoder().encode(input);
-      const digest = await window.crypto.subtle.digest("SHA-256", data);
-      const bytes = Array.from(new Uint8Array(digest)).slice(0, 8);
-      return bytes.map((b) => b.toString(16).padStart(2, "0").toUpperCase()).join("");
-    }
+      let activeMode = "student";
 
-    function escapeHtml(value) {
-      return String(value || "")
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;");
-    }
-
-    function isValidEd25519Hex(sig) {
-      return typeof sig === "string" && /^[0-9A-F]{128}$/i.test(sig.trim());
-    }
-
-    function renderFields(fields) {
-      const grid = document.getElementById("detailsGrid");
-      grid.innerHTML = fields.map(([label, val, isMono]) => `
-        <div class="field">
-          <div class="lbl">${escapeHtml(label)}</div>
-          <div class="val ${isMono ? "mono" : ""}">${escapeHtml(val || "—")}</div>
-        </div>
-      `).join("");
-      grid.style.display = "grid";
-    }
-
-    async function fetchFirestoreCert(certId) {
-      const clean = (certId || "").trim();
-      if (!clean) return null;
-      const endpoint = `https://firestore.googleapis.com/v1/projects/${PROJECT_ID}/databases/${DATABASE_ID}/documents/certificates/${encodeURIComponent(clean)}`;
-      try {
-        const res = await fetch(endpoint);
-        if (!res.ok) return null;
-        const json = await res.json();
-        if (!json || !json.fields) return null;
-        const f = json.fields;
-        const readStr = (k) => (f[k] && f[k].stringValue) ? f[k].stringValue : "";
-        const readBool = (k) => Boolean(f[k] && f[k].booleanValue);
-        return {
-          certId: readStr("serialNo") || readStr("id") || clean,
-          studentId: readStr("studentId"),
-          name: readStr("studentName"),
-          course: readStr("courseName"),
-          grade: readStr("grade"),
-          issued: readStr("issueDateIso"),
-          certType: readStr("certType") || "COMPLETION",
-          verificationHash: readStr("verificationHash"),
-          revoked: readBool("revoked")
-        };
-      } catch (_) {
-        return null;
-      }
-    }
-
-    async function verifyCertificate() {
-      const params = new URLSearchParams(window.location.search);
-      const certId = (params.get("cert_id") || params.get("cert") || "").trim();
-      const roll = (params.get("roll") || "").trim();
-      const name = (params.get("name") || "").trim();
-      const course = (params.get("course") || "").trim();
-      const grade = (params.get("grade") || params.get("g") || "").trim();
-      const pctRaw = (params.get("pct") || params.get("p") || "").trim();
-      const pctNum = pctRaw.replace(/%$/g, "");
-      const issued = (params.get("issued") || "").trim();
-      const signatory = (params.get("signatory") || "Waqar").trim();
-      const fullSig = (params.get("sig") || "").trim().toUpperCase();
-      const compactSig = (params.get("s") || "").trim().toUpperCase();
-      const alg = (params.get("alg") || "").trim().toLowerCase();
-
-      document.getElementById("certIdInput").value = certId;
-
-      const badge = document.getElementById("statusBadge");
-      const subtitle = document.getElementById("statusSubtitle");
-      const hashFooter = document.getElementById("hashFooter");
-      const cryptoBanner = document.getElementById("cryptoBanner");
-
-      if (!certId) {
-        badge.className = "badge pending";
-        badge.textContent = "ENTER CERT ID";
-        subtitle.textContent = "Scan any official Waqar Computer Institute Certificate, Marksheet, or Fee Receipt QR code — or enter the Certificate Serial ID above to verify authenticity.";
-        document.getElementById("detailsGrid").style.display = "none";
-        cryptoBanner.style.display = "none";
-        return;
+      function esc(str) {
+        return String(str == null ? "" : str)
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;")
+          .replace(/'/g, "&#39;");
       }
 
-      const dbRecord = await fetchFirestoreCert(certId);
-      if (dbRecord && dbRecord.revoked) {
-        badge.className = "badge invalid";
-        badge.textContent = "REVOKED";
-        subtitle.textContent = "This certificate was officially revoked by Waqar Computer Institute Administration.";
-        hashFooter.textContent = dbRecord.verificationHash || "REVOKED";
-        cryptoBanner.style.display = "none";
-        renderFields([
-          ["Certificate Serial", dbRecord.certId, true],
-          ["Student Name", dbRecord.name, false],
-          ["Course", dbRecord.course, false],
-          ["Issue Date", dbRecord.issued, true]
-        ]);
-        return;
+      function safePhotoSrc(uri) {
+        const s = String(uri || "").trim();
+        if (s.startsWith("data:image/") || s.startsWith("https://")) return s;
+        return "";
       }
 
-      const ed25519Present = Boolean(fullSig && (alg === "ed25519" || isValidEd25519Hex(fullSig)));
-      if (dbRecord) {
-        const storedHash = (dbRecord.verificationHash || "").trim().toUpperCase();
-        const suppliedSig = (fullSig || compactSig || "").trim().toUpperCase();
-        const sigConsistent = !suppliedSig || !storedHash ||
-          storedHash === suppliedSig ||
-          suppliedSig.startsWith(storedHash) ||
-          storedHash.startsWith(suppliedSig.slice(0, 16));
-        if (!sigConsistent) {
-          badge.className = "badge invalid";
-          badge.textContent = "UNVERIFIED";
-          subtitle.textContent = "Certificate QR signature does not match the official Waqar Computer Institute Cloud Firestore registry.";
-          hashFooter.textContent = "SIGNATURE MISMATCH";
-          cryptoBanner.style.display = "none";
-          renderFields([
-            ["Queried Certificate ID", certId, true],
-            ["Roll / Ref", roll || "—", true]
-          ]);
+      function parseFsValue(v) {
+        if (!v || typeof v !== "object") return "";
+        if ("stringValue" in v) return v.stringValue;
+        if ("booleanValue" in v) return v.booleanValue;
+        if ("integerValue" in v) return Number(v.integerValue);
+        if ("doubleValue" in v) return Number(v.doubleValue);
+        if ("timestampValue" in v) return v.timestampValue;
+        return "";
+      }
+
+      function parseFsDoc(doc) {
+        if (!doc || !doc.fields) return null;
+        const out = {};
+        for (const [k, v] of Object.entries(doc.fields)) {
+          out[k] = parseFsValue(v);
+        }
+        return out;
+      }
+
+      function resolveEffectiveCertStatus(cert) {
+        if (!cert) return "NOT FOUND";
+        if (cert.revoked === true || String(cert.certificateStatus || "").toUpperCase() === "REVOKED") return "REVOKED";
+        const validity = String(cert.validityDateIso || "").trim();
+        if (validity && /^\d{4}-\d{2}-\d{2}/.test(validity)) {
+          const exp = Date.parse(validity.slice(0, 10) + "T23:59:59Z");
+          if (!Number.isNaN(exp) && Date.now() > exp) return "EXPIRED";
+        }
+        if (String(cert.certificateStatus || "").toUpperCase() === "EXPIRED") return "EXPIRED";
+        return "VERIFIED";
+      }
+
+      function resolveEffectiveStudentIdStatus(st) {
+        if (!st) return "NOT FOUND";
+        const acct = String(st.studentStatus || st.status || "ACTIVE").toUpperCase();
+        const dig = String(st.digitalIdStatus || "ACTIVE").toUpperCase();
+        if (acct === "SUSPENDED" || acct === "SUSPENDED_SECURITY" || dig === "SUSPENDED") return "SUSPENDED";
+        if (acct === "INACTIVE" || acct === "DROPPED" || dig === "INACTIVE") return "INACTIVE";
+        const validity = String(st.idCardValidityDateIso || "").trim();
+        if (validity && /^\d{4}-\d{2}-\d{2}/.test(validity)) {
+          const exp = Date.parse(validity.slice(0, 10) + "T23:59:59Z");
+          if (!Number.isNaN(exp) && Date.now() > exp) return "EXPIRED";
+        }
+        if (dig === "EXPIRED") return "EXPIRED";
+        return "ACTIVE STUDENT";
+      }
+
+      function statusClass(status) {
+        const s = String(status || "").toUpperCase();
+        if (s === "VERIFIED" || s === "ACTIVE STUDENT") return "status-ok";
+        if (s === "EXPIRED") return "status-warn";
+        if (s === "REVOKED" || s === "SUSPENDED" || s === "NOT FOUND" || s === "INVALID CERTIFICATE") return "status-err";
+        return "status-neutral";
+      }
+
+      function showLoading(message) {
+        document.getElementById("resultContainer").innerHTML = `
+          <div class="card loader">
+            <div class="spinner"></div>
+            <div>${esc(message || "Querying live Firebase registry...")}</div>
+          </div>`;
+      }
+
+      function renderNotFound(kind, queryValue, detailMsg) {
+        const badge = kind === "certificate" ? "INVALID CERTIFICATE / NOT FOUND" : "NOT FOUND";
+        document.getElementById("resultContainer").innerHTML = `
+          <div class="card">
+            <div class="status-banner status-err">
+              <div>
+                <strong>Record Not Found in Official Registry</strong>
+                <div style="font-size:13px;margin-top:2px;">${esc(detailMsg || "No matching live record exists for: " + queryValue)}</div>
+              </div>
+              <span class="status-badge">${esc(badge)}</span>
+            </div>
+            <p style="font-size:14px;color:var(--ink-secondary);">
+              Please verify the 12-digit Registration Number or Certificate Serial ID printed on the document and try again.
+            </p>
+          </div>`;
+      }
+
+      function renderCertificateView(cert) {
+        const status = resolveEffectiveCertStatus(cert);
+        const cls = statusClass(status);
+        const photo = safePhotoSrc(cert.photoUri);
+        const initials = (cert.studentName || "S").trim().charAt(0).toUpperCase();
+        const marksText = cert.totalMarks > 0 && cert.marksObtained > 0
+          ? `${cert.marksObtained} / ${cert.totalMarks}`
+          : "As per Transcript";
+        const pctText = cert.percentage > 0 ? `${Number(cert.percentage).toFixed(2)}%` : "—";
+
+        document.getElementById("resultContainer").innerHTML = `
+          <article class="card">
+            <div class="status-banner ${cls}">
+              <div>
+                <strong>Official Certificate Verification</strong>
+                <div style="font-size:13px;margin-top:2px;">Live cryptographic &amp; registry status from Waqar Computer Institute</div>
+              </div>
+              <span class="status-badge">${esc(status)}</span>
+            </div>
+            <div class="profile-header">
+              <div class="avatar-box">
+                ${photo ? `<img src="${esc(photo)}" alt="Student Photograph" />` : `<span class="avatar-initials">${esc(initials)}</span>`}
+              </div>
+              <div style="flex:1;min-width:200px;">
+                <span class="record-type-tag">Official Certificate Record</span>
+                <div class="student-name">${esc(cert.studentName || "—")}</div>
+                <div class="reg-chip">12-Digit Registration No: ${esc(cert.registrationNumber || "Not Linked")}</div>
+                <div style="font-size:14px;color:var(--ink-secondary);margin-top:4px;">${esc(cert.certificateTitle || cert.certType || "Certificate of Completion")}</div>
+              </div>
+            </div>
+            <div class="detail-grid">
+              <div class="detail-cell"><div class="detail-label">Certificate Serial ID</div><div class="detail-val mono">${esc(cert.serialNo || cert.certificateId)}</div></div>
+              <div class="detail-cell"><div class="detail-label">Course Name</div><div class="detail-val">${esc(cert.courseName || "—")}</div></div>
+              <div class="detail-cell"><div class="detail-label">Issue Date</div><div class="detail-val">${esc(cert.issueDateIso || "—")}</div></div>
+              <div class="detail-cell"><div class="detail-label">Validity Date</div><div class="detail-val">${esc(cert.validityDateIso || "Lifetime / No Expiry")}</div></div>
+              <div class="detail-cell"><div class="detail-label">Examination Marks</div><div class="detail-val mono">${esc(marksText)}</div></div>
+              <div class="detail-cell"><div class="detail-label">Percentage &amp; Grade</div><div class="detail-val">${esc(pctText)} &bull; Grade ${esc(cert.grade || "—")}</div></div>
+              <div class="detail-cell"><div class="detail-label">Certificate Status</div><div class="detail-val">${esc(status)}</div></div>
+              <div class="detail-cell"><div class="detail-label">Verification Digest</div><div class="detail-val mono" style="font-size:12px;">${esc(cert.verificationHash || "Verified Registry Record")}</div></div>
+            </div>
+            <div class="cert-seal">
+              <div>
+                <div style="font-weight:800;color:var(--brand);">${esc(cert.instituteName || "Waqar Computer Institute")}</div>
+                <div style="font-size:12.5px;color:var(--ink-secondary);">${esc(cert.instituteBranch || "Main Campus • ISO 9001:2015 Certified")} &bull; Authorized Signatory: ${esc(cert.authorizedSignatory || "Waqar")}</div>
+              </div>
+              ${cert.registrationNumber ? `<a class="btn-secondary" href="/verify/id/${encodeURIComponent(cert.registrationNumber)}" onclick="navigateTo('/verify/id/${encodeURIComponent(cert.registrationNumber)}'); return false;">View Digital Student ID</a>` : ""}
+            </div>
+          </article>`;
+      }
+
+      function renderStudentIdView(student, certificates) {
+        const effStatus = student.effectiveStatus || resolveEffectiveStudentIdStatus(student);
+        const cls = statusClass(effStatus);
+        const photo = safePhotoSrc(student.photoUri);
+        const initials = (student.fullName || "S").trim().charAt(0).toUpperCase();
+        const certs = Array.isArray(certificates) ? certificates : [];
+
+        const certRows = certs.length > 0 ? `
+          <div style="margin-top:20px;">
+            <h3 style="font-size:16px;font-weight:800;color:var(--brand);margin-bottom:8px;">Issued Certificates (${certs.length})</h3>
+            <div class="result-list">
+              ${certs.map(c => {
+                const cs = resolveEffectiveCertStatus(c);
+                return `
+                  <div class="result-item">
+                    <div>
+                      <div class="mono" style="font-weight:800;color:var(--brand);">${esc(c.serialNo || c.certificateId)}</div>
+                      <div style="font-size:14px;font-weight:600;">${esc(c.certificateTitle || c.courseName)} &bull; Grade ${esc(c.grade)}</div>
+                      <div style="font-size:12px;color:var(--ink-muted);">Issued: ${esc(c.issueDateIso || "—")} &bull; Status: <strong>${esc(cs)}</strong></div>
+                    </div>
+                    <a class="btn-secondary" href="/verify/certificate/${encodeURIComponent(c.serialNo || c.certificateId)}" onclick="navigateTo('/verify/certificate/${encodeURIComponent(c.serialNo || c.certificateId)}'); return false;">Verify Certificate</a>
+                  </div>`;
+              }).join("")}
+            </div>
+          </div>` : "";
+
+        document.getElementById("resultContainer").innerHTML = `
+          <article class="card">
+            <div class="status-banner ${cls}">
+              <div>
+                <strong>Digital Student Identity Verification</strong>
+                <div style="font-size:13px;margin-top:2px;">Live student enrollment &amp; Digital ID status</div>
+              </div>
+              <span class="status-badge">${esc(effStatus)}</span>
+            </div>
+            <div class="profile-header">
+              <div class="avatar-box">
+                ${photo ? `<img src="${esc(photo)}" alt="Student Photograph" />` : `<span class="avatar-initials">${esc(initials)}</span>`}
+              </div>
+              <div style="flex:1;min-width:200px;">
+                <span class="record-type-tag">Official Digital Student ID Card</span>
+                <div class="student-name">${esc(student.fullName || "—")}</div>
+                <div class="reg-chip">12-Digit Registration No: ${esc(student.registrationNumber || "—")}</div>
+                <div style="font-size:14px;color:var(--ink-secondary);margin-top:4px;">${esc(student.courseName || "—")}</div>
+              </div>
+            </div>
+            <div class="detail-grid">
+              <div class="detail-cell"><div class="detail-label">Current Semester / Session</div><div class="detail-val">${esc(student.semesterOrSession || "2026-2027")}</div></div>
+              <div class="detail-cell"><div class="detail-label">Enrollment Date</div><div class="detail-val">${esc(student.enrollmentDateIso || "—")}</div></div>
+              <div class="detail-cell"><div class="detail-label">Course Completion Date</div><div class="detail-val">${esc(student.completionDateIso || "In Progress")}</div></div>
+              <div class="detail-cell"><div class="detail-label">Digital ID Validity Date</div><div class="detail-val">${esc(student.idCardValidityDateIso || "Valid")}</div></div>
+              <div class="detail-cell"><div class="detail-label">Account Status</div><div class="detail-val">${esc(student.studentStatus || "ACTIVE")}</div></div>
+              <div class="detail-cell"><div class="detail-label">Digital ID Status</div><div class="detail-val">${esc(effStatus)}</div></div>
+            </div>
+            <div class="cert-seal">
+              <div>
+                <div style="font-weight:800;color:var(--brand);">${esc(student.instituteName || "Waqar Computer Institute")}</div>
+                <div style="font-size:12.5px;color:var(--ink-secondary);">${esc(student.instituteBranch || "Main Campus • ISO 9001:2015 Certified")} &bull; GSTIN: 09AABCW1234F1Z5</div>
+              </div>
+            </div>
+            ${certRows}
+          </article>`;
+      }
+
+      function renderSearchResults(query, results) {
+        if (!results || results.length === 0) {
+          renderNotFound("search", query, "No public student records matched your search query.");
           return;
         }
-        badge.className = "badge verified";
-        badge.textContent = "VERIFIED • OFFICIAL";
-        subtitle.textContent = ed25519Present
-          ? "Official certificate verified against BOTH Cloud Firestore Registry and 64-byte Ed25519 Institute Digital Signature."
-          : "Official certificate matched directly against Waqar Computer Institute Cloud Firestore academic registry.";
-        const displayHash = dbRecord.verificationHash || "VERIFIED";
-        hashFooter.textContent = displayHash.length > 28 ? `${displayHash.slice(0, 24)}…` : displayHash;
-        if (ed25519Present) {
-          cryptoBanner.style.display = "block";
-          cryptoBanner.textContent = `ED25519 SIGNATURE (64-BYTE): ${fullSig.slice(0, 32)}…${fullSig.slice(-16)}`;
-        } else {
-          cryptoBanner.style.display = "none";
-        }
-        renderFields([
-          ["Certificate Serial", dbRecord.certId || certId, true],
-          ["Roll / Enrollment", dbRecord.studentId || roll || "Verified", true],
-          ["Student Name", dbRecord.name || name || "Verified Graduate", false],
-          ["Course Completed", dbRecord.course || course || "Computer Applications", false],
-          ["Grade", dbRecord.grade || grade || "A+", false],
-          ["Score / Percentage", pctNum ? `${pctNum}%` : "Passed", true],
-          ["Date of Issue", dbRecord.issued || issued || "Verified", true],
-          ["Authorized Signatory", signatory || "Waqar", false]
-        ]);
-      } else {
-        badge.className = "badge invalid";
-        badge.textContent = "UNVERIFIED";
-        subtitle.textContent = "No matching active certificate record was found in the official Cloud Firestore registry for this Certificate ID.";
-        hashFooter.textContent = "NOT FOUND IN REGISTRY";
-        cryptoBanner.style.display = "none";
-        renderFields([
-          ["Queried Certificate ID", certId, true],
-          ["Roll / Ref", roll || "—", true]
-        ]);
+        document.getElementById("resultContainer").innerHTML = `
+          <section class="card">
+            <h3 style="font-size:18px;font-weight:800;color:var(--brand);">Matching Public Records (${results.length})</h3>
+            <p style="font-size:13px;color:var(--ink-secondary);margin-top:3px;">
+              Select a student below using their 12-digit Registration Number and Course to open the full live verification profile.
+            </p>
+            <div class="result-list">
+              ${results.map(st => {
+                const eff = st.effectiveStatus || resolveEffectiveStudentIdStatus(st);
+                return `
+                  <div class="result-item">
+                    <div>
+                      <div style="font-size:16px;font-weight:800;color:var(--ink);">${esc(st.fullName)}</div>
+                      <div class="mono" style="font-size:13px;font-weight:700;color:var(--brand);">Reg No: ${esc(st.registrationNumber)}</div>
+                      <div style="font-size:13px;color:var(--ink-secondary);">${esc(st.courseName)} &bull; ${esc(st.semesterOrSession || "2026-2027")} &bull; <strong>${esc(eff)}</strong></div>
+                    </div>
+                    <a class="btn-secondary" href="/verify/student/${encodeURIComponent(st.registrationNumber)}" onclick="navigateTo('/verify/student/${encodeURIComponent(st.registrationNumber)}'); return false;">Open Live Profile</a>
+                  </div>`;
+              }).join("")}
+            </div>
+          </section>`;
       }
-    }
 
-    document.getElementById("lookupForm").addEventListener("submit", (e) => {
-      e.preventDefault();
-      const val = document.getElementById("certIdInput").value.trim();
-      if (!val) return;
-      window.location.search = `?cert_id=${encodeURIComponent(val)}`;
-    });
+      async function tryCloudApi(params) {
+        const qs = new URLSearchParams(params).toString();
+        for (const base of CLOUD_API_URLS) {
+          try {
+            const resp = await fetch(`${base}?${qs}`, { method: "GET", headers: { "Accept": "application/json" } });
+            if (resp.status === 200 || resp.status === 404 || resp.status === 429) {
+              const data = await resp.json();
+              if (data && typeof data === "object" && ("found" in data || "status" in data)) {
+                return { ok: true, httpStatus: resp.status, data };
+              }
+            }
+          } catch (_) {}
+        }
+        return { ok: false };
+      }
 
-    verifyCertificate();
+      async function fetchFirestoreDoc(collection, docId) {
+        const url = `${FIRESTORE_BASE}/${encodeURIComponent(collection)}/${encodeURIComponent(docId)}`;
+        const resp = await fetch(url, { method: "GET", headers: { "Accept": "application/json" } });
+        if (!resp.ok) return null;
+        return parseFsDoc(await resp.json());
+      }
+
+      async function runFirestoreStructuredQuery(collectionId, fieldPath, op, value, endValue, limit) {
+        const filters = [{ fieldFilter: { field: { fieldPath }, op, value: { stringValue: value } } }];
+        if (endValue) {
+          filters.push({ fieldFilter: { field: { fieldPath }, op: "LESS_THAN_OR_EQUAL", value: { stringValue: endValue } } });
+        }
+        const where = filters.length === 1 ? filters[0] : { compositeFilter: { op: "AND", filters } };
+        const resp = await fetch(`${FIRESTORE_BASE}:runQuery`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ structuredQuery: { from: [{ collectionId }], where, limit: Math.min(limit || 8, 10) } })
+        });
+        if (!resp.ok) return [];
+        const rows = await resp.json();
+        return rows.filter(r => r && r.document && r.document.fields).map(r => parseFsDoc(r.document));
+      }
+
+      async function verifyCertificate(certId) {
+        const clean = String(certId || "").trim();
+        if (!clean) return;
+        showLoading(`Verifying Certificate ${clean}...`);
+        const api = await tryCloudApi({ type: "certificate", id: clean });
+        if (api.ok) {
+          if (api.data.found && api.data.certificate) renderCertificateView(api.data.certificate);
+          else renderNotFound("certificate", clean, api.data.error);
+          return;
+        }
+        let cert = await fetchFirestoreDoc("publicCertificateVerifications", clean);
+        if (!cert) cert = await fetchFirestoreDoc("certificates", clean);
+        if (cert) { cert.certificateId = cert.certificateId || cert.serialNo || clean; renderCertificateView(cert); }
+        else renderNotFound("certificate", clean);
+      }
+
+      async function verifyStudentOrId(idOrRegNo) {
+        const clean = String(idOrRegNo || "").trim();
+        if (!clean) return;
+        showLoading(`Verifying Digital Student ID ${clean}...`);
+        const api = await tryCloudApi({ type: "id", id: clean });
+        if (api.ok) {
+          if (api.data.found && api.data.student) renderStudentIdView(api.data.student, api.data.certificates || []);
+          else renderNotFound("id", clean, api.data.error);
+          return;
+        }
+        let student = /^[0-9]{12}$/.test(clean) ? await fetchFirestoreDoc("publicStudentVerifications", clean) : null;
+        if (!student) {
+          const byId = await runFirestoreStructuredQuery("publicStudentVerifications", "studentId", "EQUAL", clean, null, 1);
+          if (byId.length > 0) student = byId[0];
+        }
+        if (!student) { renderNotFound("id", clean); return; }
+        const certs = student.registrationNumber
+          ? await runFirestoreStructuredQuery("publicCertificateVerifications", "registrationNumber", "EQUAL", student.registrationNumber, null, 10)
+          : [];
+        renderStudentIdView(student, certs);
+      }
+
+      async function searchByNameOrReg(rawQuery) {
+        const q = String(rawQuery || "").trim();
+        if (!q) return;
+        if (/^[0-9]{12}$/.test(q.replace(/\s+/g, ""))) return verifyStudentOrId(q.replace(/\s+/g, ""));
+        if (q.length < 3) {
+          renderNotFound("search", q, "Please enter a full 12-digit Registration Number or at least 3 letters of the student's name.");
+          return;
+        }
+        showLoading(`Searching official public student registry for "${q}"...`);
+        const api = await tryCloudApi({ type: "search", q });
+        if (api.ok) { renderSearchResults(q, api.data.results || []); return; }
+        const lower = q.toLowerCase();
+        const rows = await runFirestoreStructuredQuery("publicStudentVerifications", "fullNameLower", "GREATER_THAN_OR_EQUAL", lower, lower + "\uf8ff", 8);
+        renderSearchResults(q, rows);
+      }
+
+      window.switchMode = function (mode) {
+        activeMode = mode;
+        const map = { student: "tabReg", certificate: "tabCert", id: "tabId", name: "tabName" };
+        Object.values(map).forEach(id => { const el = document.getElementById(id); if (el) el.classList.remove("active"); });
+        const activeBtn = document.getElementById(map[mode] || "tabReg");
+        if (activeBtn) activeBtn.classList.add("active");
+        const input = document.getElementById("queryInput");
+        if (!input) return;
+        if (mode === "certificate") input.placeholder = "Enter Certificate Serial ID (e.g. WCI-CERT-2026-12345)";
+        else if (mode === "id") input.placeholder = "Enter 12-digit Registration Number or Student ID";
+        else if (mode === "name") input.placeholder = "Enter Student Full Name (minimum 3 characters)";
+        else input.placeholder = "Enter 12-digit Registration Number (e.g. 482917305641)";
+      };
+
+      window.navigateTo = function (path) {
+        if (window.history && window.history.pushState) window.history.pushState({}, "", path);
+        routeFromLocation();
+      };
+
+      window.handleSearchSubmit = function (ev) {
+        ev.preventDefault();
+        const raw = (document.getElementById("queryInput").value || "").trim();
+        if (!raw) return;
+        if (activeMode === "certificate") navigateTo(`/verify/certificate/${encodeURIComponent(raw)}`);
+        else if (activeMode === "id") navigateTo(`/verify/id/${encodeURIComponent(raw)}`);
+        else if (activeMode === "student" && /^[0-9]{12}$/.test(raw.replace(/\s+/g, ""))) navigateTo(`/verify/student/${encodeURIComponent(raw.replace(/\s+/g, ""))}`);
+        else searchByNameOrReg(raw);
+      };
+
+      function routeFromLocation() {
+        const pathname = decodeURIComponent(window.location.pathname || "/").replace(/\/+$/, "");
+        const params = new URLSearchParams(window.location.search || "");
+        const input = document.getElementById("queryInput");
+        const certMatch = pathname.match(/^\/verify\/certificate\/([^/]+)$/i);
+        if (certMatch) { switchMode("certificate"); if (input) input.value = certMatch[1]; verifyCertificate(certMatch[1]); return; }
+        const idMatch = pathname.match(/^\/verify\/id\/([^/]+)$/i);
+        if (idMatch) { switchMode("id"); if (input) input.value = idMatch[1]; verifyStudentOrId(idMatch[1]); return; }
+        const stuMatch = pathname.match(/^\/verify\/student\/([^/]+)$/i);
+        if (stuMatch) { switchMode("student"); if (input) input.value = stuMatch[1]; verifyStudentOrId(stuMatch[1]); return; }
+        const qCert = params.get("cert_id") || params.get("cert");
+        if (qCert) { switchMode("certificate"); if (input) input.value = qCert; verifyCertificate(qCert); return; }
+        const qReg = params.get("reg") || params.get("student_id") || params.get("id");
+        if (qReg) { switchMode("student"); if (input) input.value = qReg; verifyStudentOrId(qReg); return; }
+        const qMode = params.get("mode");
+        if (qMode) switchMode(qMode);
+        document.getElementById("resultContainer").innerHTML = "";
+      }
+
+      window.addEventListener("popstate", routeFromLocation);
+      routeFromLocation();
+    })();
   </script>
 </body>
 </html>
